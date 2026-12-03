@@ -4,9 +4,16 @@
 
 > Sweatch 0.1.0 is an early development preview: a branded Android shell, first-run file selection, a game-file browser, saved graphics/input preferences, and a small native C++ foundation. It is **not yet a playable Nintendo Switch emulator**.
 
-## Repository publication status
+![Sweatch concept art](assets/branding/sweatch-concept-art.jpg)
 
-The repository is bootstrapped with this project overview. The complete renamed source tree, app resources, documentation, and CI/release workflow definitions are prepared in the Sweatch v0.1.0 source bundle, but have **not yet been imported into this GitHub repository**. Consequently, no GitHub Actions build or APK release has run from this repository yet.
+*Concept art only — not an actual app screenshot and not a claim that the pictured gameplay or performance features are implemented.*
+
+## Repository and release
+
+- Complete source tree, native core, Android project, docs, launcher resources and workflow definitions: [Sweatch v0.1.0 source archive](releases/Sweatch-v0.1.0-source.tar.gz).
+- Branding: [App icon](assets/branding/sweatch-app-icon.png) · [Concept image](assets/branding/sweatch-concept-art.jpg).
+- GitHub Actions now contains native CI, Android APK build, and a gated v0.1.0 prerelease workflow. The prerelease will appear only if the Android build succeeds.
+- The APK is not yet verified on a physical Android device.
 
 ## Included in the preview source
 - Kotlin + Jetpack Compose Android shell with a dark graphite, lime, and cyan visual identity.
@@ -21,7 +28,7 @@ The repository is bootstrapped with this project overview. The complete renamed 
 
 | Feature | Status |
 |---|---|
-| Android shell, navigation, setup wizard, saved file/folder URIs | Implemented in prepared source |
+| Android shell, navigation, setup wizard, saved file/folder URIs | Implemented in source |
 | Basic game-file discovery | Implemented; does not load or boot games |
 | Native C++20 core and host tests | Implemented; tests passed locally |
 | AArch64 interpreter | Partial: NOP, HLT, MOVZ X, ADD/SUB immediate, B |
@@ -58,10 +65,10 @@ Requirements: JDK 17, Android SDK Platform 35, NDK 27.2.12479018, CMake 3.22.1, 
 gradle :app:assembleDebug --no-daemon
 ```
 
-The prepared source bundle includes an Android workflow that builds an ARM64 debug APK and publishes it as a GitHub Actions artifact. Android APK generation and installation have not yet been verified locally or on a physical device.
+The GitHub Android workflow extracts the source archive, builds an ARM64 debug APK, and uploads it as an artifact. The release workflow publishes a prerelease only after a successful Android build.
 
 ## Legal
 No Nintendo firmware, keys, game images, copyrighted game assets, or proprietary SDK components are included. Users are responsible for supplying only materials they are legally entitled to use. Sweatch is independent and is not affiliated with or endorsed by Nintendo.
 
 ## License
-Apache-2.0. See `LICENSE`.
+Apache-2.0. See `LICENSE` inside the source archive.
