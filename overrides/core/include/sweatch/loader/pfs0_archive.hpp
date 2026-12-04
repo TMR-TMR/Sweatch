@@ -8,7 +8,7 @@
 namespace sweatch::loader {
 enum class Pfs0Error : std::uint8_t {
     None, TooSmall, BadMagic, TooManyEntries, TableOutOfBounds,
-    InvalidNameOffset, UnterminatedName, InvalidFileRange
+    InvalidNameOffset, UnterminatedName, InvalidFileRange, AllocationFailure
 };
 struct Pfs0Entry {
     std::string name;
