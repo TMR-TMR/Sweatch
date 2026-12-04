@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(sweatch_core VERSION 0.3.0 LANGUAGES CXX)
+project(sweatch_core VERSION 0.4.0 LANGUAGES CXX)
 if(ANDROID)
  set(SWEATCH_TESTS_DEFAULT OFF)
 else()
@@ -11,6 +11,7 @@ add_library(sweatch_core STATIC
  core/src/cpu/interpreter.cpp
  core/src/memory/memory_bus.cpp
  core/src/memory/aarch64_mmu.cpp
+ core/src/loader/nro_image.cpp
  core/src/runtime/runtime.cpp
  core/src/soc/virtual_soc.cpp)
 target_include_directories(sweatch_core PUBLIC core/include)
@@ -28,6 +29,9 @@ if(SWEATCH_BUILD_TESTS)
  add_executable(sweatch_mmu_tests tests/test_mmu.cpp)
  target_link_libraries(sweatch_mmu_tests PRIVATE sweatch_core)
  add_test(NAME sweatch_mmu_tests COMMAND sweatch_mmu_tests)
+ add_executable(sweatch_nro_tests tests/test_nro.cpp)
+ target_link_libraries(sweatch_nro_tests PRIVATE sweatch_core)
+ add_test(NAME sweatch_nro_tests COMMAND sweatch_nro_tests)
 endif()
 if(ANDROID)
  add_library(sweatch_jni SHARED app/src/main/cpp/native_bridge.cpp)
