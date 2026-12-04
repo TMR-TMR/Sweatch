@@ -2,7 +2,7 @@
 
 **Experimental Android ARM64 virtual-console research project targeting the first-generation Nintendo Switch (Tegra X1 family).**
 
-> v0.4.0 is an NRO inspection prototype, not a playable Switch emulator.
+> v0.4.0 release candidate: NRO inspection prototype, not a playable Switch emulator.
 
 ## v0.4.0 prototype
 - Choose a user-supplied NRO file with Android's document picker.
