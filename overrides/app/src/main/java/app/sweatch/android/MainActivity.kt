@@ -27,6 +27,7 @@ class MainActivity : Activity() {
 
     external fun nativeInspectNro(data: ByteArray): String
     external fun nativeInspectNsp(data: ByteArray): String
+    external fun nativeInspectNso(data: ByteArray): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +87,11 @@ class MainActivity : Activity() {
             setOnClickListener { chooseNsp() }
         }
         card.addView(chooseNsp)
+        val chooseNso = Button(this).apply {
+            text = "Проверить NSO-файл"
+            setOnClickListener { chooseNso() }
+        }
+        card.addView(chooseNso)
         root.addView(card)
         root.addView(space(14))
 
@@ -123,6 +129,14 @@ class MainActivity : Activity() {
 
     private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
 
+    private fun chooseNso() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+        }
+        startActivityForResult(intent, 43)
+    }
+
     private fun chooseNsp() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -142,13 +156,13 @@ class MainActivity : Activity() {
     @Deprecated("Legacy result API retained for broad Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if ((requestCode != 41 && requestCode != 42) || resultCode != RESULT_OK) return
+        if ((requestCode != 41 && requestCode != 42 && requestCode != 43) || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: throw IllegalStateException("Не удалось открыть файл")
             if (bytes.size > 256 * 1024 * 1024) throw IllegalArgumentException("Файл больше лимита 256 MiB")
-            val result = if (requestCode == 42) nativeInspectNsp(bytes) else nativeInspectNro(bytes)
+            val result = when (requestCode) { 42 -> nativeInspectNsp(bytes); 43 -> nativeInspectNso(bytes); else -> nativeInspectNro(bytes) }
             status.text = result
         } catch (e: Exception) {
             status.text = "Ошибка чтения: ${e.message ?: "неизвестная ошибка"}"
