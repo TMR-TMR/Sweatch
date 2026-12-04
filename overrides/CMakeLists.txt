@@ -15,6 +15,7 @@ add_library(sweatch_core STATIC
  core/src/loader/pfs0_archive.cpp
  core/src/loader/nso_image.cpp
  core/src/loader/nca_header.cpp
+ core/src/loader/key_file.cpp
  core/src/runtime/runtime.cpp
  core/src/soc/virtual_soc.cpp)
 target_include_directories(sweatch_core PUBLIC core/include)
@@ -44,6 +45,9 @@ if(SWEATCH_BUILD_TESTS)
  add_executable(sweatch_nca_tests tests/test_nca.cpp)
  target_link_libraries(sweatch_nca_tests PRIVATE sweatch_core)
  add_test(NAME sweatch_nca_tests COMMAND sweatch_nca_tests)
+ add_executable(sweatch_key_file_tests tests/test_key_file.cpp)
+ target_link_libraries(sweatch_key_file_tests PRIVATE sweatch_core)
+ add_test(NAME sweatch_key_file_tests COMMAND sweatch_key_file_tests)
 endif()
 if(ANDROID)
  add_library(sweatch_jni SHARED app/src/main/cpp/native_bridge.cpp)
