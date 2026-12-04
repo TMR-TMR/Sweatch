@@ -3,6 +3,7 @@
 #include <span>
 #include <string>
 #include "sweatch/loader/nro_image.hpp"
+#include "sweatch/loader/pfs0_archive.hpp"
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_app_sweatch_android_MainActivity_nativeInspectNro(JNIEnv* env, jobject, jbyteArray input) {
@@ -26,6 +27,32 @@ Java_app_sweatch_android_MainActivity_nativeInspectNro(JNIEnv* env, jobject, jby
         message += "Data: " + std::to_string(image.data.size) + " байт\n";
         message += "BSS: " + std::to_string(image.bss_size) + " байт\n";
         message += "Загрузка и исполнение пока не реализованы.";
+    }
+    env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
+    return env->NewStringUTF(message.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_app_sweatch_android_MainActivity_nativeInspectNsp(JNIEnv* env, jobject, jbyteArray input) {
+    if (input == nullptr) return env->NewStringUTF("Файл не выбран");
+    const jsize length = env->GetArrayLength(input);
+    if (length <= 0) return env->NewStringUTF("Пустой файл");
+    jbyte* bytes = env->GetByteArrayElements(input, nullptr);
+    if (bytes == nullptr) return env->NewStringUTF("Недостаточно памяти для чтения файла");
+    sweatch::loader::Pfs0ArchiveView archive{};
+    const auto* data = reinterpret_cast<const std::byte*>(bytes);
+    const auto result = sweatch::loader::parse_pfs0(
+        std::span<const std::byte>(data, static_cast<std::size_t>(length)), archive);
+    std::string message;
+    if (!result) {
+        message = std::string("NSP/PFS0 не прошёл проверку: ") + sweatch::loader::to_string(result.error);
+    } else {
+        message = "NSP: PFS0-контейнер корректен\\n";
+        message += "Файлов внутри: " + std::to_string(archive.entries.size()) + "\\n";
+        for (const auto& entry : archive.entries) {
+            message += entry.name + " — " + std::to_string(entry.size) + " байт\\n";
+        }
+        message += "NCA-дешифрование и запуск игр пока не реализованы.";
     }
     env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
     return env->NewStringUTF(message.c_str());
