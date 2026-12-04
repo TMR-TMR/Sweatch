@@ -2,7 +2,13 @@
 
 **Experimental Android ARM64 virtual-console research project targeting the first-generation Nintendo Switch (Tegra X1 family).**
 
-> v0.4.0 is a development prototype milestone. It adds safe parsing of the NRO0 header; it does not yet load or execute Switch homebrew or retail games.
+ > Current main branch adds bounded PFS0/NSP directory inspection and NSO0 section validation in addition to the v0.4.0 NRO0 parser. It still does not decrypt NCA content, map a guest process, or execute Switch homebrew or retail games.
+
+## Current development — NSP / NSO loading foundations
+- Parse NSP's PFS0 directory and safely expose contained file ranges.
+- Validate NSO0 headers and Text/RO/Data stored sections, including compression flags, BSS and memory/file overlap.
+- Android can inspect user-selected NSP and NSO files; reads are capped at 256 MiB while streaming.
+- These are structural inspection stages only: no NCA decryption, CNMT resolution, ExeFS extraction, NSO decompression, relocation, process launch or game execution.
 
 ## v0.4.0 — NRO parser foundation
 - Parse the NRO0 header and expose bounded text, read-only and data segment views.
@@ -10,7 +16,7 @@
 - Reject malformed headers, invalid lengths, misaligned/out-of-range segments and overlapping segment ranges.
 - Add dedicated regression tests.
 
-The parser borrows the input buffer and does not map guest memory, process relocations, bootstrap Horizon OS, or execute the image. NSO/NSP/PFS0/XCI are not supported.
+The parsers borrow the input buffer and do not map guest memory, process relocations, bootstrap Horizon OS, or execute images. XCI is not supported.
 
 ## Existing core
 - A partial AArch64 instruction interpreter.
