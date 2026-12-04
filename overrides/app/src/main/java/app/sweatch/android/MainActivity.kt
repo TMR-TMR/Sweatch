@@ -23,6 +23,8 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
     private lateinit var themeSpinner: Spinner
+    private lateinit var prodKeysStatus: TextView
+    private lateinit var titleKeysStatus: TextView
     private val themes = listOf("Liquid Glass", "Material", "Sweatch Classic")
     private val prefs by lazy { getSharedPreferences("sweatch_settings", MODE_PRIVATE) }
 
@@ -96,6 +98,30 @@ class MainActivity : Activity() {
         root.addView(card)
         root.addView(space(14))
 
+        val keysCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = panel(0x22FFFFFF, 0x55FFFFFF, 22f)
+        }
+        keysCard.addView(label("Ключи пользователя", 20f, Color.WHITE, true))
+        keysCard.addView(label("Выберите свои prod.keys и title.keys. Файлы остаются на устройстве; Sweatch пока только сохраняет доступ к ним для будущего этапа NCA.", 13f, 0xFFD2D9E5.toInt()))
+        keysCard.addView(label("Product keys (prod.keys)", 14f, Color.WHITE, true))
+        prodKeysStatus = label(savedKeyLabel("prod_keys_name", "Файл не выбран"), 12f, 0xFFB8C2D3.toInt())
+        keysCard.addView(prodKeysStatus)
+        keysCard.addView(Button(this).apply {
+            text = "Выбрать prod.keys"
+            setOnClickListener { chooseKeys(44) }
+        })
+        keysCard.addView(label("Title keys (title.keys)", 14f, Color.WHITE, true))
+        titleKeysStatus = label(savedKeyLabel("title_keys_name", "Файл не выбран"), 12f, 0xFFB8C2D3.toInt())
+        keysCard.addView(titleKeysStatus)
+        keysCard.addView(Button(this).apply {
+            text = "Выбрать title.keys"
+            setOnClickListener { chooseKeys(45) }
+        })
+        root.addView(keysCard)
+        root.addView(space(14))
+
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -130,6 +156,28 @@ class MainActivity : Activity() {
 
     private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
 
+    private fun savedKeyLabel(nameKey: String, fallback: String): String =
+        prefs.getString(nameKey, null)?.let { "Выбран: $it" } ?: fallback
+
+    private fun chooseKeys(requestCode: Int) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, requestCode)
+    }
+
+    private fun displayName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) return cursor.getString(index) ?: uri.lastPathSegment ?: "Файл"
+            }
+        }
+        return uri.lastPathSegment ?: "Файл"
+    }
+
     private fun chooseNso() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -157,8 +205,26 @@ class MainActivity : Activity() {
     @Deprecated("Legacy result API retained for broad Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if ((requestCode != 41 && requestCode != 42 && requestCode != 43) || resultCode != RESULT_OK) return
+        if (requestCode !in 41..45 || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
+        if (requestCode == 44 || requestCode == 45) {
+            try {
+                val readFlag = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                contentResolver.takePersistableUriPermission(uri, readFlag)
+                val name = displayName(uri)
+                if (requestCode == 44) {
+                    prefs.edit().putString("prod_keys_uri", uri.toString()).putString("prod_keys_name", name).apply()
+                    prodKeysStatus.text = "Выбран: $name"
+                } else {
+                    prefs.edit().putString("title_keys_uri", uri.toString()).putString("title_keys_name", name).apply()
+                    titleKeysStatus.text = "Выбран: $name"
+                }
+                status.text = "Файл ключей выбран. Его содержимое пока не читается и не используется."
+            } catch (e: Exception) {
+                status.text = "Не удалось сохранить доступ к файлу ключей: ${e.message ?: "ошибка"}"
+            }
+            return
+        }
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { input ->
                 val output = ByteArrayOutputStream()
