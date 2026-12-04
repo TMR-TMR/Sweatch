@@ -48,7 +48,7 @@ NsoParseResult parse_nso(std::span<const std::byte> file, NsoImageView& out) noe
             if (s.stored_size!=0U) return {NsoError::InvalidSegment};
             continue;
         }
-        if (s.stored_size==0U) return {NsoError::InvalidSegment};
+        if (s.stored_size==0U || s.file_offset < kHeaderSize) return {NsoError::InvalidSegment};
         if (!range_ok(s.file_offset,s.stored_size,file.size()))
             return {NsoError::FileRangeOutOfBounds};
         const auto memory_end=std::uint64_t(s.memory_offset)+s.decompressed_size;
@@ -68,6 +68,9 @@ NsoParseResult parse_nso(std::span<const std::byte> file, NsoImageView& out) noe
         if (a.file_offset<b_file_end && b.file_offset<a_file_end)
             return {NsoError::SegmentOverlap};
     }
+    const auto data_end=std::uint64_t(segments[2].memory_offset)+segments[2].decompressed_size;
+    if (std::uint64_t(out.bss_size) > std::numeric_limits<std::uint32_t>::max()-data_end)
+        return {NsoError::MemoryRangeOverflow};
     out.text=segments[0]; out.ro=segments[1]; out.data=segments[2];
     return {};
 }
