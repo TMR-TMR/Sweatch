@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import java.io.ByteArrayOutputStream
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
@@ -67,7 +68,7 @@ class MainActivity : Activity() {
 
         root.addView(label("SWEATCH", 13f, Color.LTGRAY, true))
         root.addView(label("Virtual console lab", 30f, Color.WHITE, true))
-        root.addView(label("Экспериментальный прототип загрузчика NRO для Android", 14f, 0xFFB8C2D3.toInt()))
+        root.addView(label("Экспериментальный загрузчик форматов Switch: NRO / NSP / NSO", 14f, 0xFFB8C2D3.toInt()))
         root.addView(space(18))
 
         val card = LinearLayout(this).apply {
@@ -76,7 +77,7 @@ class MainActivity : Activity() {
         }
         card.background = panel(0x22FFFFFF, 0x55FFFFFF, 22f)
         card.addView(label("Библиотека", 20f, Color.WHITE, true))
-        card.addView(label("Пока нет добавленных homebrew-файлов. Выберите NRO, чтобы проверить заголовок и сегменты.", 14f, 0xFFD2D9E5.toInt()))
+        card.addView(label("Выберите NRO, NSP или NSO для проверки структуры и списка файлов.", 14f, 0xFFD2D9E5.toInt()))
         val choose = Button(this).apply {
             text = "Выбрать NRO-файл"
             setOnClickListener { chooseNro() }
@@ -124,7 +125,7 @@ class MainActivity : Activity() {
         root.addView(label("Liquid Glass установлен по умолчанию. Выбор сохраняется между запусками.", 12f, 0xFFADB8C8.toInt()))
         root.addView(space(20))
         root.addView(label("Статус эмуляции", 18f, Color.WHITE, true))
-        root.addView(label("Это пока не эмулятор, запускающий игры. На данном этапе приложение проверяет структуру NRO0. Загрузка процесса, ARM64 execution, Horizon OS и GPU ещё разрабатываются.", 13f, 0xFFFFD6A0.toInt()))
+        root.addView(label("Это пока не эмулятор, запускающий игры. Сейчас проверяются контейнер NSP/PFS0 и заголовки NRO0/NSO0. NCA-дешифрование, загрузка процесса, ARM64 execution, Horizon OS и GPU ещё не реализованы.", 13f, 0xFFFFD6A0.toInt()))
     }
 
     private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
