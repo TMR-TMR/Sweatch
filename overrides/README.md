@@ -8,7 +8,8 @@
 - Parse NSP's PFS0 directory and safely expose contained file ranges.
 - Validate NSO0 headers and Text/RO/Data stored sections, including compression flags, BSS and memory/file overlap.
 - Android can inspect user-selected NSP and NSO files; reads are capped at 256 MiB while streaming.
-- These are structural inspection stages only: no NCA decryption, CNMT resolution, ExeFS extraction, NSO decompression, relocation, process launch or game execution.
+- Android lets users select `prod.keys` and `title.keys` through the system document picker and persist read access to those local files across app restarts. Key contents are not yet parsed or used for decryption.
+- These are structural inspection stages only: no NCA decryption, CNMT resolution, ExeFS extraction, NSO decompression, relocation, process launch or game execution. Selecting key files is only a storage/access setup step and does not enable encrypted NSP loading yet.
 
 ## v0.4.0 — NRO parser foundation
 - Parse the NRO0 header and expose bounded text, read-only and data segment views.
