@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   build-and-release:
-    if: contains(github.event.head_commit.message, '[release v0.3.0]')
+    if: contains(github.event.head_commit.message, '[release v0.4.0]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +15,7 @@ jobs:
           mkdir -p project
           tar -xzf releases/Sweatch-v0.1.0-source.tar.gz -C project
           cp -a overrides/. project/
-          sed -i 's/versionCode = 2/versionCode = 3/; s/0.1.0/0.3.0/g; s/0.2.0/0.3.0/g' project/app/build.gradle.kts project/app/src/main/java/app/sweatch/android/MainActivity.kt project/app/src/main/cpp/native_bridge.cpp project/core/src/runtime/runtime.cpp project/CMakeLists.txt
+          sed -i 's/versionCode = 2/versionCode = 4/; s/0.1.0/0.4.0/g; s/0.2.0/0.4.0/g; s/0.3.0/0.4.0/g' project/app/build.gradle.kts project/app/src/main/java/app/sweatch/android/MainActivity.kt project/app/src/main/cpp/native_bridge.cpp project/core/src/runtime/runtime.cpp project/CMakeLists.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -38,21 +38,21 @@ jobs:
         run: gradle :app:assembleDebug --no-daemon
       - name: Package source, APK and checksums
         run: |
-          tar --exclude='./build' --exclude='./app/build' --exclude='./.gradle' --exclude='./.git' -czf Sweatch-v0.3.0-source.tar.gz -C project .
-          cp project/app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.3.0-android-arm64.apk
-          sha256sum Sweatch-v0.3.0-android-arm64.apk Sweatch-v0.3.0-source.tar.gz > Sweatch-v0.3.0-SHA256SUMS.txt
+          tar --exclude='./build' --exclude='./app/build' --exclude='./.gradle' --exclude='./.git' -czf Sweatch-v0.4.0-source.tar.gz -C project .
+          cp project/app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.4.0-android-arm64.apk
+          sha256sum Sweatch-v0.4.0-android-arm64.apk Sweatch-v0.4.0-source.tar.gz > Sweatch-v0.4.0-SHA256SUMS.txt
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
-          name: Sweatch v0.3.0 — AArch64 MMU bring-up preview
+          tag_name: v0.4.0
+          name: Sweatch v0.4.0 — NRO loader prototype
           prerelease: true
           generate_release_notes: true
           body: |
-            Installable Android ARM64 preview with an isolated partial AArch64 TTBR0 MMU bring-up module.
-            The MMU is not connected to guest CPU fetch/data execution. TCR decoding, TTBR1, TLB, exception delivery, JIT, Tegra/Maxwell GPU, Vulkan renderer, firmware boot, game execution, audio/HID services and QNN integration remain unimplemented.
-            APK is debug-signed for testing and is not yet verified on a physical device.
+            Experimental Android ARM64 prototype with bounded NRO0 header parsing and segment validation.
+            This release does not yet execute retail or homebrew Switch software. NRO relocation, process memory mapping, HOS services, full CPU/MMU integration, Tegra/Maxwell GPU, Vulkan and audio/HID remain unimplemented.
+            APK is debug-signed and requires device testing.
           files: |
-            Sweatch-v0.3.0-android-arm64.apk
-            Sweatch-v0.3.0-source.tar.gz
-            Sweatch-v0.3.0-SHA256SUMS.txt
+            Sweatch-v0.4.0-android-arm64.apk
+            Sweatch-v0.4.0-source.tar.gz
+            Sweatch-v0.4.0-SHA256SUMS.txt
