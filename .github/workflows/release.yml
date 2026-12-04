@@ -20,6 +20,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Validate native core before publishing
+        working-directory: project
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
       - name: Locate Android SDK tools
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
@@ -45,7 +51,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.4.0
-          name: Sweatch v0.4.0 — NRO loader prototype
+          name: Sweatch v0.4.0 — Android NRO Inspector prototype
           prerelease: true
           generate_release_notes: true
           body: |
