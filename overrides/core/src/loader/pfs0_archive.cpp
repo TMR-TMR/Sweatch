@@ -35,6 +35,7 @@ Pfs0ParseResult parse_pfs0(std::span<const std::byte> file, Pfs0ArchiveView& out
         !add_ok(strings_start, string_size, data_start) || data_start > file.size())
         return {Pfs0Error::TableOutOfBounds};
     const auto strings = file.subspan(static_cast<std::size_t>(strings_start), string_size);
+    try {
     out.entries.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) {
         const auto base = kHeaderSize + static_cast<std::size_t>(i) * kEntrySize;
@@ -57,6 +58,10 @@ Pfs0ParseResult parse_pfs0(std::span<const std::byte> file, Pfs0ArchiveView& out
     }
     out.data_offset = data_start;
     return {};
+    } catch (...) {
+        out = {};
+        return {Pfs0Error::AllocationFailure};
+    }
 }
 const char* to_string(Pfs0Error e) noexcept {
     switch (e) {
@@ -68,6 +73,7 @@ const char* to_string(Pfs0Error e) noexcept {
     case Pfs0Error::InvalidNameOffset: return "invalid PFS0 name offset";
     case Pfs0Error::UnterminatedName: return "unterminated PFS0 name";
     case Pfs0Error::InvalidFileRange: return "PFS0 entry outside file";
+    case Pfs0Error::AllocationFailure: return "not enough memory for PFS0 directory";
     }
     return "unknown PFS0 error";
 }
