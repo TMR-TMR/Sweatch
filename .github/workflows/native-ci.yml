@@ -4,19 +4,18 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   linux-native:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract prepared source tree
+      - name: Extract prepared source tree and apply tracked overrides
         run: |
           mkdir -p project
           tar -xzf releases/Sweatch-v0.1.0-source.tar.gz -C project
+          cp -a overrides/. project/
       - name: Configure
         working-directory: project
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
