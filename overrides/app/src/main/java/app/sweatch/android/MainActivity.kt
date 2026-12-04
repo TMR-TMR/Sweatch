@@ -2,31 +2,40 @@ package app.sweatch.android
 
 import android.app.Activity
 import android.content.Intent
+import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
-import java.io.ByteArrayOutputStream
-import android.widget.ArrayAdapter
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
+import kotlin.math.max
 
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
+    private lateinit var body: FrameLayout
     private lateinit var status: TextView
-    private lateinit var themeSpinner: Spinner
-    private lateinit var prodKeysStatus: TextView
-    private lateinit var titleKeysStatus: TextView
-    private val themes = listOf("Liquid Glass", "Material", "Sweatch Classic")
     private val prefs by lazy { getSharedPreferences("sweatch_settings", MODE_PRIVATE) }
+    private var currentScreen = "welcome"
+    private var selectedTheme = "Liquid Glass"
+    private val games = mutableListOf<GameEntry>()
+
+    private data class GameEntry(val name: String, val uri: Uri, val extension: String)
 
     external fun nativeInspectNro(data: ByteArray): String
     external fun nativeInspectNsp(data: ByteArray): String
@@ -37,196 +46,411 @@ class MainActivity : Activity() {
         try { System.loadLibrary("sweatch_jni") } catch (_: UnsatisfiedLinkError) {
             Toast.makeText(this, "Native core не загрузился", Toast.LENGTH_LONG).show()
         }
-        buildUi()
-        applyTheme(prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass")
+        selectedTheme = prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass"
+        configureWindow()
+        showScreen(if (prefs.getBoolean("onboarding_done", false)) "library" else "welcome", false)
+    }
+
+    private fun configureWindow() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.statusBarColor = Color.rgb(9, 15, 29)
+        window.navigationBarColor = Color.rgb(9, 15, 29)
+        window.decorView.systemUiVisibility = 0
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun color(hex: Long) = hex.toInt()
 
-    private fun panel(color: Int, stroke: Int, radius: Float): GradientDrawable =
+    private fun glass(fill: Int = 0x24FFFFFF, stroke: Int = 0x55FFFFFF, radius: Int = 24): GradientDrawable =
         GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius.toInt()).toFloat()
+            setColor(fill)
+            cornerRadius = dp(radius).toFloat()
             setStroke(dp(1), stroke)
         }
 
-    private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
+    private fun gradient(top: Int, bottom: Int, radius: Int = 26): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, bottom)).apply {
+            cornerRadius = dp(radius).toFloat()
+        }
+
+    private fun text(value: String, size: Float, tint: Int = Color.WHITE, bold: Boolean = false): TextView =
         TextView(this).apply {
-            this.text = text
+            text = value
             textSize = size
-            setTextColor(color)
+            setTextColor(tint)
             if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setPadding(dp(2), dp(4), dp(2), dp(4))
+            setLineSpacing(dp(2).toFloat(), 1f)
         }
 
-    private fun buildUi() {
-        val scroll = ScrollView(this)
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(28))
-        }
-        scroll.addView(root)
-        setContentView(scroll)
+    private fun label(value: String, size: Float = 12f): TextView =
+        text(value.uppercase(), size, 0xFFA8B8CF.toInt(), true).apply { letterSpacing = 0.12f }
 
-        root.addView(label("SWEATCH", 13f, Color.LTGRAY, true))
-        root.addView(label("Virtual console lab", 30f, Color.WHITE, true))
-        root.addView(label("Экспериментальный загрузчик форматов Switch: NRO / NSP / NSO", 14f, 0xFFB8C2D3.toInt()))
-        root.addView(space(18))
+    private fun button(title: String, primary: Boolean = false, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = title
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setTextColor(if (primary) 0xFF07111F.toInt() else Color.WHITE)
+            background = if (primary) gradient(0xFFB8E8FF.toInt(), 0xFF7DBBFF.toInt(), 18)
+                         else glass(0x20FFFFFF, 0x66FFFFFF, 18)
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
 
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        card.background = panel(0x22FFFFFF, 0x55FFFFFF, 22f)
-        card.addView(label("Библиотека", 20f, Color.WHITE, true))
-        card.addView(label("Выберите NRO, NSP или NSO для проверки структуры и списка файлов.", 14f, 0xFFD2D9E5.toInt()))
-        val choose = Button(this).apply {
-            text = "Выбрать NRO-файл"
-            setOnClickListener { chooseNro() }
-        }
-        card.addView(choose)
-        val chooseNsp = Button(this).apply {
-            text = "Проверить NSP-контейнер"
-            setOnClickListener { chooseNsp() }
-        }
-        card.addView(chooseNsp)
-        val chooseNso = Button(this).apply {
-            text = "Проверить NSO-файл"
-            setOnClickListener { chooseNso() }
-        }
-        card.addView(chooseNso)
-        root.addView(card)
-        root.addView(space(14))
-
-        val keysCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = panel(0x22FFFFFF, 0x55FFFFFF, 22f)
-        }
-        keysCard.addView(label("Ключи пользователя", 20f, Color.WHITE, true))
-        keysCard.addView(label("Выберите свои prod.keys и title.keys. Файлы остаются на устройстве; Sweatch пока только сохраняет доступ к ним для будущего этапа NCA.", 13f, 0xFFD2D9E5.toInt()))
-        keysCard.addView(label("Product keys (prod.keys)", 14f, Color.WHITE, true))
-        prodKeysStatus = label(savedKeyLabel("prod_keys_name", "Файл не выбран"), 12f, 0xFFB8C2D3.toInt())
-        keysCard.addView(prodKeysStatus)
-        keysCard.addView(Button(this).apply {
-            text = "Выбрать prod.keys"
-            setOnClickListener { chooseKeys(44) }
-        })
-        keysCard.addView(label("Title keys (title.keys)", 14f, Color.WHITE, true))
-        titleKeysStatus = label(savedKeyLabel("title_keys_name", "Файл не выбран"), 12f, 0xFFB8C2D3.toInt())
-        keysCard.addView(titleKeysStatus)
-        keysCard.addView(Button(this).apply {
-            text = "Выбрать title.keys"
-            setOnClickListener { chooseKeys(45) }
-        })
-        root.addView(keysCard)
-        root.addView(space(14))
-
-        val details = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = panel(0x1EFFFFFF, 0x44FFFFFF, 18f)
-        }
-        details.addView(label("Проверка образа", 18f, Color.WHITE, true))
-        status = label("Ожидание файла", 14f, 0xFFD2D9E5.toInt())
-        details.addView(status)
-        root.addView(details)
-        root.addView(space(20))
-
-        root.addView(label("Внешний вид", 19f, Color.WHITE, true))
-        themeSpinner = Spinner(this)
-        themeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, themes)
-        themeSpinner.setSelection(themes.indexOf(prefs.getString("theme", "Liquid Glass")).coerceAtLeast(0))
-        themeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val theme = themes[position]
-                if (prefs.getString("theme", "Liquid Glass") != theme) {
-                    prefs.edit().putString("theme", theme).apply()
-                    applyTheme(theme)
-                }
-            }
-        }
-        root.addView(themeSpinner)
-        root.addView(label("Liquid Glass установлен по умолчанию. Выбор сохраняется между запусками.", 12f, 0xFFADB8C8.toInt()))
-        root.addView(space(20))
-        root.addView(label("Статус эмуляции", 18f, Color.WHITE, true))
-        root.addView(label("Это пока не эмулятор, запускающий игры. Сейчас проверяются контейнер NSP/PFS0 и заголовки NRO0/NSO0. NCA-дешифрование, загрузка процесса, ARM64 execution, Horizon OS и GPU ещё не реализованы.", 13f, 0xFFFFD6A0.toInt()))
+    private fun spacer(height: Int) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(1, dp(height))
     }
 
-    private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
+    private fun page(title: String, subtitle: String? = null): LinearLayout {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(30))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        page.addView(label("SWEATCH  /  VIRTUAL CONSOLE", 10f))
+        page.addView(spacer(12))
+        page.addView(text(title, 30f, Color.WHITE, true))
+        if (subtitle != null) {
+            page.addView(spacer(8))
+            page.addView(text(subtitle, 14f, 0xFFB9C8DC.toInt()))
+        }
+        return page
+    }
 
-    private fun savedKeyLabel(nameKey: String, fallback: String): String =
-        prefs.getString(nameKey, null)?.let { "Выбран: $it" } ?: fallback
+    private fun showScreen(screen: String, animate: Boolean = true) {
+        currentScreen = screen
+        body = FrameLayout(this)
+        body.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF1A2C45.toInt(), 0xFF0D1526.toInt(), 0xFF080D18.toInt()))
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF0A1020.toInt())
+            addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        setContentView(root)
+        when (screen) {
+            "welcome" -> welcomeScreen()
+            "setup" -> setupScreen()
+            "profile" -> profileScreen()
+            else -> libraryScreen()
+        }
+        if (animate) {
+            body.alpha = 0f
+            body.translationY = dp(18).toFloat()
+            body.animate().alpha(1f).translationY(0f).setDuration(280)
+                .setInterpolator(DecelerateInterpolator()).start()
+        }
+    }
 
-    private fun chooseKeys(requestCode: Int) {
+    private fun mount(view: View) {
+        body.removeAllViews()
+        body.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun welcomeScreen() {
+        val p = page("Твоя игровая
+библиотека.", "Sweatch — единое пространство для твоих игр, настроек и будущей эмуляции Nintendo Switch.")
+        p.addView(spacer(34))
+        val hero = FrameLayout(this).apply {
+            background = gradient(0x665D9DDB, 0x223A5D91, 34)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(230))
+        }
+        val glow = TextView(this).apply {
+            text = "S"
+            textSize = 150f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            setTextColor(0x55D4F1FF)
+            gravity = Gravity.CENTER
+        }
+        hero.addView(glow, FrameLayout.LayoutParams(-1, -1))
+        val caption = text("PLAY  •  DISCOVER  •  ENJOY", 11f, 0xFFE2F4FF.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.18f
+        }
+        hero.addView(caption, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
+        p.addView(hero)
+        p.addView(spacer(26))
+        p.addView(text("Начнём с небольшой настройки", 19f, Color.WHITE, true))
+        p.addView(spacer(8))
+        p.addView(text("Укажи папку с играми, добавь собственные ключи и настрой свой профиль. Это займёт всего пару минут.", 14f, 0xFFB9C8DC.toInt()))
+        p.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        p.addView(button("Начать настройку  →", true) { showScreen("setup") })
+        mount(p)
+    }
+
+    private fun setupScreen() {
+        val scroll = ScrollView(this)
+        val p = page("Подключим
+твою библиотеку", "Выбери папку с файлами игр и добавь ключи, которыми имеешь право пользоваться.")
+        p.addView(spacer(20))
+        p.addView(label("01  /  ПАПКА С ИГРАМИ"))
+        p.addView(spacer(8))
+        p.addView(selectionCard("Папка библиотеки", prefs.getString("games_folder_name", "Не выбрана") ?: "Не выбрана",
+            "Выбрать папку  ↗") { chooseFolder() })
+        p.addView(spacer(18))
+        p.addView(label("02  /  PRODUCT KEYS"))
+        p.addView(spacer(8))
+        p.addView(selectionCard("prod.keys", prefs.getString("prod_keys_name", "Не выбран") ?: "Не выбран",
+            "Выбрать файл  ↗") { chooseKeyFile(44) })
+        p.addView(spacer(14))
+        p.addView(label("03  /  TITLE KEYS"))
+        p.addView(spacer(8))
+        p.addView(selectionCard("title.keys", prefs.getString("title_keys_name", "Не выбран") ?: "Не выбран",
+            "Выбрать файл  ↗") { chooseKeyFile(45) })
+        p.addView(spacer(14))
+        p.addView(text("Файлы остаются на устройстве. Сейчас приложение сохраняет доступ к ним, но ещё не использует ключи для расшифровки NCA.", 12f, 0xFF9EADC2.toInt()))
+        p.addView(spacer(24))
+        p.addView(button("Далее  →", true) { showScreen("profile") })
+        p.addView(spacer(10))
+        p.addView(button("Назад") { showScreen("welcome") })
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun selectionCard(title: String, value: String, actionTitle: String, action: () -> Unit): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = glass(0x25FFFFFF, 0x55FFFFFF, 22)
+        }
+        box.addView(text(title, 16f, Color.WHITE, true))
+        box.addView(spacer(4))
+        box.addView(text(value, 12f, 0xFFB9C8DC.toInt()))
+        box.addView(spacer(12))
+        box.addView(button(actionTitle, false, action))
+        return box
+    }
+
+    private fun profileScreen() {
+        val scroll = ScrollView(this)
+        val p = page("Настроим
+под тебя", "Выбери имя профиля и внешний вид Sweatch. Эти параметры можно поменять позже.")
+        p.addView(spacer(24))
+        p.addView(label("ИМЯ ПРОФИЛЯ"))
+        val name = EditText(this).apply {
+            setSingleLine(true)
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF8495AC.toInt())
+            hint = "Например, Player One"
+            setText(prefs.getString("player_name", "") ?: "")
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = glass(0x25FFFFFF, 0x66FFFFFF, 18)
+        }
+        p.addView(spacer(8))
+        p.addView(name, LinearLayout.LayoutParams(-1, dp(54)))
+        p.addView(spacer(24))
+        p.addView(label("ТЕМА ОФОРМЛЕНИЯ"))
+        p.addView(spacer(10))
+        val themes = listOf("Liquid Glass", "Material", "Sweatch Classic")
+        themes.forEach { theme ->
+            val selected = theme == selectedTheme
+            val tile = TextView(this).apply {
+                text = (if (selected) "●  " else "○  ") + theme +
+                    if (theme == "Liquid Glass") "   ·   Стекло и глубина" else if (theme == "Material") "   ·   Чистые поверхности" else "   ·   Классический вид"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setPadding(dp(16), dp(17), dp(16), dp(17))
+                background = if (selected) glass(0x557CCBFF, 0xFF9BD9FF.toInt(), 18) else glass(0x20FFFFFF, 0x44FFFFFF, 18)
+                setOnClickListener {
+                    selectedTheme = theme
+                    showScreen("profile", false)
+                }
+            }
+            p.addView(tile, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        }
+        p.addView(spacer(18))
+        p.addView(button("Сохранить и открыть библиотеку  →", true) {
+            prefs.edit().putString("player_name", name.text.toString().trim())
+                .putString("theme", selectedTheme).putBoolean("onboarding_done", true).apply()
+            showScreen("library")
+        })
+        p.addView(spacer(10))
+        p.addView(button("Назад") { showScreen("setup") })
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun libraryScreen() {
+        val scroll = ScrollView(this)
+        val p = page("Мои игры", "Твоя коллекция в одном месте.")
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val hello = text("Привет, ${prefs.getString("player_name", "Player")?.ifBlank { "Player" } ?: "Player"}", 14f, 0xFFB9C8DC.toInt(), true)
+        header.addView(hello, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(button("⚙  Настроить", false) { showScreen("setup") })
+        p.addView(spacer(16))
+        p.addView(header)
+        p.addView(spacer(20))
+        val folder = prefs.getString("games_folder_uri", null)
+        if (folder == null) {
+            p.addView(emptyLibrary())
+        } else {
+            p.addView(button("Обновить библиотеку  ↻", false) { scanGames(); showScreen("library", false) })
+            p.addView(spacer(14))
+            if (games.isEmpty()) {
+                p.addView(text("Сканирую папку…", 13f, 0xFFB9C8DC.toInt()))
+                scanGames()
+                if (games.isEmpty()) p.addView(emptyLibrary())
+            } else {
+                val grid = GridLayout(this).apply {
+                    columnCount = 2
+                    useDefaultMargins = false
+                }
+                games.forEachIndexed { index, game ->
+                    val card = gameCard(game, index)
+                    val lp = GridLayout.LayoutParams().apply {
+                        width = 0
+                        columnSpec = GridLayout.spec(index % 2, 1f)
+                        setMargins(dp(5), dp(5), dp(5), dp(9))
+                    }
+                    grid.addView(card, lp)
+                }
+                p.addView(grid)
+            }
+        }
+        p.addView(spacer(24))
+        p.addView(label("СТАТУС ПРОЕКТА"))
+        p.addView(spacer(8))
+        p.addView(text("Sweatch пока умеет находить и проверять структуру NRO / NSP / NSO. Запуск игр и NCA-дешифрование ещё разрабатываются.", 12f, 0xFFFFD6A0.toInt()))
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun emptyLibrary(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(30), dp(22), dp(30))
+            background = glass(0x25FFFFFF, 0x55FFFFFF, 26)
+        }
+        box.addView(text("✦", 42f, 0xFFBDEAFF.toInt(), true).apply { gravity = Gravity.CENTER })
+        box.addView(spacer(10))
+        box.addView(text("Здесь появятся твои игры", 18f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        box.addView(spacer(8))
+        box.addView(text("Добавь папку с NSP, NRO или NSO — Sweatch соберёт из них аккуратную сетку.", 13f, 0xFFB9C8DC.toInt()).apply { gravity = Gravity.CENTER })
+        box.addView(spacer(18))
+        box.addView(button("Выбрать папку с играми", true) { showScreen("setup") })
+        return box
+    }
+
+    private fun gameCard(game: GameEntry, index: Int): View {
+        val palettes = arrayOf(
+            intArrayOf(0xFF315B82.toInt(), 0xFF182A49.toInt()),
+            intArrayOf(0xFF65517F.toInt(), 0xFF29213F.toInt()),
+            intArrayOf(0xFF36766E.toInt(), 0xFF193D43.toInt()),
+            intArrayOf(0xFF87603E.toInt(), 0xFF3D2B27.toInt())
+        )
+        val palette = palettes[index % palettes.size]
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glass(0x27FFFFFF, 0x66FFFFFF, 22)
+            clipToOutline = true
+            setPadding(dp(8), dp(8), dp(8), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { inspectGame(game) }
+        }
+        val art = FrameLayout(this).apply {
+            background = gradient(palette[0], palette[1], 17)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(150))
+        }
+        art.addView(text(game.extension.uppercase(), 34f, 0xCCFFFFFF.toInt(), true).apply {
+            gravity = Gravity.CENTER
+        }, FrameLayout.LayoutParams(-1, -1))
+        card.addView(art)
+        card.addView(spacer(10))
+        card.addView(text(game.name, 14f, Color.WHITE, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        card.addView(spacer(4))
+        card.addView(text(game.extension.uppercase() + "  •  ОТКРЫТЬ", 10f, 0xFFB9C8DC.toInt(), true))
+        return card
+    }
+
+    private fun chooseFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, 46)
+    }
+
+    private fun chooseKeyFile(code: Int) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-        startActivityForResult(intent, requestCode)
+        startActivityForResult(intent, code)
     }
 
     private fun displayName(uri: Uri): String {
-        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) return cursor.getString(index) ?: uri.lastPathSegment ?: "Файл"
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) return cursor.getString(idx) ?: "Файл"
             }
         }
         return uri.lastPathSegment ?: "Файл"
     }
 
-    private fun chooseNso() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-        }
-        startActivityForResult(intent, 43)
-    }
-
-    private fun chooseNsp() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-        }
-        startActivityForResult(intent, 42)
-    }
-
-    private fun chooseNro() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-        }
-        startActivityForResult(intent, 41)
-    }
-
-    @Deprecated("Legacy result API retained for broad Android compatibility")
+    @Deprecated("Legacy result API retained for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode !in 41..45 || resultCode != RESULT_OK) return
-        val uri: Uri = data?.data ?: return
-        if (requestCode == 44 || requestCode == 45) {
-            try {
-                val readFlag = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
-                contentResolver.takePersistableUriPermission(uri, readFlag)
-                val name = displayName(uri)
-                if (requestCode == 44) {
-                    prefs.edit().putString("prod_keys_uri", uri.toString()).putString("prod_keys_name", name).apply()
-                    prodKeysStatus.text = "Выбран: $name"
-                } else {
-                    prefs.edit().putString("title_keys_uri", uri.toString()).putString("title_keys_name", name).apply()
-                    titleKeysStatus.text = "Выбран: $name"
-                }
-                status.text = "Файл ключей выбран. Его содержимое пока не читается и не используется."
-            } catch (e: Exception) {
-                status.text = "Не удалось сохранить доступ к файлу ключей: ${e.message ?: "ошибка"}"
-            }
-            return
-        }
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data!!
         try {
-            val bytes = contentResolver.openInputStream(uri)?.use { input ->
+            val read = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+            contentResolver.takePersistableUriPermission(uri, read)
+            when (requestCode) {
+                44 -> prefs.edit().putString("prod_keys_uri", uri.toString()).putString("prod_keys_name", displayName(uri)).apply()
+                45 -> prefs.edit().putString("title_keys_uri", uri.toString()).putString("title_keys_name", displayName(uri)).apply()
+                46 -> {
+                    prefs.edit().putString("games_folder_uri", uri.toString()).putString("games_folder_name", displayName(uri)).apply()
+                    scanGames()
+                }
+            }
+            if (currentScreen == "setup") showScreen("setup", false)
+            else if (currentScreen == "library") showScreen("library", false)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Не удалось сохранить доступ: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun scanGames() {
+        games.clear()
+        val raw = prefs.getString("games_folder_uri", null) ?: return
+        try {
+            val tree = Uri.parse(raw)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                tree, DocumentsContract.getTreeDocumentId(tree))
+            contentResolver.query(children,
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameCol) ?: continue
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext in listOf("nsp", "nro", "nso")) {
+                        val documentId = cursor.getString(idCol)
+                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+                        games.add(GameEntry(name.substringBeforeLast('.', name), fileUri, ext))
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun inspectGame(game: GameEntry) {
+        try {
+            val bytes = contentResolver.openInputStream(game.uri)?.use { input ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(64 * 1024)
                 var total = 0
@@ -239,35 +463,38 @@ class MainActivity : Activity() {
                 }
                 output.toByteArray()
             } ?: throw IllegalStateException("Не удалось открыть файл")
-            val result = when (requestCode) { 42 -> nativeInspectNsp(bytes); 43 -> nativeInspectNso(bytes); else -> nativeInspectNro(bytes) }
-            status.text = result
+            val result = when (game.extension) {
+                "nsp" -> nativeInspectNsp(bytes)
+                "nso" -> nativeInspectNso(bytes)
+                else -> nativeInspectNro(bytes)
+            }
+            statusDialog(result)
         } catch (e: Exception) {
-            status.text = "Ошибка чтения: ${e.message ?: "неизвестная ошибка"}"
+            statusDialog("Ошибка чтения: ${e.message ?: "неизвестная ошибка"}")
         } catch (e: UnsatisfiedLinkError) {
-            status.text = "Native parser недоступен: ${e.message}"
+            statusDialog("Native parser недоступен: ${e.message}")
         }
     }
 
-    private fun applyTheme(theme: String) {
-        val bg = when (theme) {
-            "Material" -> 0xFF101820.toInt()
-            "Sweatch Classic" -> 0xFF171717.toInt()
-            else -> 0xFF111827.toInt()
+    private fun statusDialog(message: String) {
+        val dialog = android.app.Dialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(22))
+            background = GradientDrawable().apply {
+                setColor(0xFF17263B.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x66FFFFFF)
+            }
         }
-        val accent = when (theme) {
-            "Material" -> 0xFF6750A4.toInt()
-            "Sweatch Classic" -> 0xFF3A86FF.toInt()
-            else -> 0xFF8BD8FF.toInt()
-        }
-        root.setBackgroundColor(bg)
-        root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(
-            if (theme == "Liquid Glass") 0xFF24364C.toInt() else bg,
-            bg,
-            if (theme == "Liquid Glass") 0xFF0B1020.toInt() else bg
-        ))
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        window.decorView.systemUiVisibility = 0
-        if (::status.isInitialized) status.setTextColor(accent)
+        box.addView(text("Информация об образе", 20f, Color.WHITE, true))
+        box.addView(spacer(12))
+        box.addView(text(message, 13f, 0xFFD4E0EF.toInt()))
+        box.addView(spacer(18))
+        box.addView(button("Закрыть", true) { dialog.dismiss() })
+        dialog.setContentView(box)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.88f).toInt(), -2)
     }
 }
