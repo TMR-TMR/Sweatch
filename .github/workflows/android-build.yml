@@ -16,7 +16,7 @@ jobs:
           mkdir -p project
           tar -xzf releases/Sweatch-v0.1.0-source.tar.gz -C project
           cp -a overrides/. project/
-          sed -i 's/versionCode = 2/versionCode = 3/; s/0.1.0/0.3.0/g; s/0.2.0/0.3.0/g' project/app/build.gradle.kts project/app/src/main/java/app/sweatch/android/MainActivity.kt project/app/src/main/cpp/native_bridge.cpp project/core/src/runtime/runtime.cpp project/CMakeLists.txt
+          sed -i 's/versionCode = 2/versionCode = 4/; s/0.1.0/0.4.0/g; s/0.2.0/0.4.0/g; s/0.3.0/0.4.0/g' project/app/build.gradle.kts project/app/src/main/java/app/sweatch/android/MainActivity.kt project/app/src/main/cpp/native_bridge.cpp project/core/src/runtime/runtime.cpp project/CMakeLists.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
