@@ -2,7 +2,7 @@
 
 **Experimental Android ARM64 virtual-console research project targeting the first-generation Nintendo Switch (Tegra X1 family).**
 
-> Sweatch 0.1.0 is an early development preview: a branded Android shell, first-run file selection, a game-file browser, saved graphics/input preferences, and a small native C++ foundation. It is **not yet a playable Nintendo Switch emulator**.
+> Sweatch 0.2.0 is an early development preview: a branded Android shell, first-run file selection, a game-file browser, saved graphics/input preferences, and a small native C++ foundation. It is **not yet a playable Nintendo Switch emulator**.
 
 ![Sweatch concept art](assets/branding/sweatch-concept-art.jpg)
 
@@ -22,7 +22,7 @@
 - Performance settings UI: thermal target, requested GPU percentage, upscaler profile, LSFG DLL file selection.
 - Controller preferences and on-screen controls preview.
 - HUD preference UI for future runtime telemetry.
-- Native C++20 core, partial AArch64 interpreter, checked guest memory mapping, virtual clock, and runtime lifecycle.
+- Native C++20 core, expanded partial AArch64 interpreter (MOVN/MOVZ/MOVK, ADR/ADRP, ADD/SUB immediate + NZCV, B.cond, CBZ/CBNZ, scalar LDR/STR), checked guest memory mapping, virtual clock, and runtime lifecycle.
 
 ## Actual implementation status
 
@@ -31,7 +31,7 @@
 | Android shell, navigation, setup wizard, saved file/folder URIs | Implemented in source |
 | Basic game-file discovery | Implemented; does not load or boot games |
 | Native C++20 core and host tests | Implemented; tests passed locally |
-| AArch64 interpreter | Partial: NOP, HLT, MOVZ X, ADD/SUB immediate, B |
+| AArch64 interpreter | Partial: NOP/HLT, MOVN/MOVZ/MOVK, ADR/ADRP, ADD/SUB immediate + NZCV, B/B.cond, CBZ/CBNZ, scalar LDR/STR |
 | Firmware install / Switch boot | Not implemented |
 | Full ARMv8 CPU, MMU, privileged state, JIT | Not implemented |
 | Tegra X1 / Maxwell GPU and Vulkan renderer | Not implemented |
@@ -41,16 +41,20 @@
 | LSFG DLL frame generation | Not supported on Android; Windows DLL cannot be loaded as an Android module |
 | PS / Xbox / generic controller mapping | UI presets only; backend not implemented |
 | Live FPS / CPU / GPU / RAM / temperature / power HUD | UI preference only; telemetry source not implemented |
-| QNN / NPU acceleration | Not implemented; optional future research |
+| QNN / NPU acceleration | Not implemented; designed only for optional image-space inference |
 
 Settings without a working backend are explicitly documented as preferences or future integration points. They do not change device clocks, generate frames, or display fabricated telemetry.
+
+## CPU and NPU development
+
+CI applies the tracked `overrides/` source tree over the original v0.1.0 bootstrap archive. This increment expands the interpreter and adds regression tests. The NPU is not a general-purpose code translator: guest CPU translation belongs in a deterministic interpreter/JIT. Qualcomm QNN may later accelerate optional image upscaling or denoising after real-device benchmarking. See [CPU/NPU notes](overrides/CPU-NPU-DEVELOPMENT.md), [ADR-004](overrides/docs/adr/ADR-004-npu-offload.md), and [RFC-003](overrides/docs/rfc/RFC-003-cpu-and-npu-roadmap.md).
 
 ## Architecture
 - Hybrid emulation fidelity.
 - Hybrid GPU strategy; Vulkan is a planned Android backend.
 - First-generation Nintendo Switch / Tegra X1 only; Switch 2 is out of scope.
 - C++20 core, Kotlin/Compose Android shell, `arm64-v8a`.
-- QNN is optional research, not a correctness-critical dependency. The NPU is reserved for optional image-space inference, never guest CPU instruction execution.
+- QNN is optional research, not a correctness-critical dependency; no NPU runtime is currently integrated. The NPU is reserved for optional image-space inference, never guest CPU instruction execution.
 
 ## CPU and NPU development
 
