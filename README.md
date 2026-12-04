@@ -12,7 +12,7 @@
 
 - Complete source tree, native core, Android project, docs, launcher resources and workflow definitions: [Sweatch v0.1.0 source archive](releases/Sweatch-v0.1.0-source.tar.gz).
 - Branding: [App icon](assets/branding/sweatch-app-icon.png) · [Concept image](assets/branding/sweatch-concept-art.jpg).
-- GitHub Actions now contains native CI, Android APK build, and a gated v0.1.0 prerelease workflow. The prerelease will appear only if the Android build succeeds.
+- GitHub Actions runs native CI and builds an Android ARM64 debug APK on pushes. The v0.2.0 prerelease workflow packages the expanded source tree, APK, and checksums after the Android build succeeds.
 - The APK is not yet verified on a physical Android device.
 
 ## Included in the preview source
@@ -50,7 +50,13 @@ Settings without a working backend are explicitly documented as preferences or f
 - Hybrid GPU strategy; Vulkan is a planned Android backend.
 - First-generation Nintendo Switch / Tegra X1 only; Switch 2 is out of scope.
 - C++20 core, Kotlin/Compose Android shell, `arm64-v8a`.
-- QNN is optional research, not a correctness-critical dependency.
+- QNN is optional research, not a correctness-critical dependency. The NPU is reserved for optional image-space inference, never guest CPU instruction execution.
+
+## CPU and NPU development
+
+The tracked `overrides/` tree is applied over the initial v0.1.0 source snapshot by CI. It expands the partial AArch64 interpreter and adds tests plus the NPU design boundary. See [CPU/NPU development notes](overrides/CPU-NPU-DEVELOPMENT.md), [ADR-004](overrides/docs/adr/ADR-004-npu-offload.md), and [RFC-003](overrides/docs/rfc/RFC-003-cpu-and-npu-roadmap.md).
+
+The NPU is not a general-purpose code translator. CPU instruction translation belongs in a deterministic interpreter/JIT; QNN may later accelerate optional upscaling or denoising after real-device benchmarking.
 
 ## Native build and tests
 ```bash
