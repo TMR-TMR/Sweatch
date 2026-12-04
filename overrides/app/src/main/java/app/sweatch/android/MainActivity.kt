@@ -257,6 +257,7 @@ class MainActivity : Activity() {
                 setPadding(dp(16), dp(17), dp(16), dp(17))
                 background = if (selected) glass(0x557CCBFF, 0xFF9BD9FF.toInt(), 18) else glass(0x20FFFFFF, 0x44FFFFFF, 18)
                 setOnClickListener {
+                    prefs.edit().putString("player_name", name.text.toString()).apply()
                     selectedTheme = theme
                     showScreen("profile", false)
                 }
@@ -276,6 +277,7 @@ class MainActivity : Activity() {
     }
 
     private fun libraryScreen() {
+        if (games.isEmpty()) scanGames()
         val scroll = ScrollView(this)
         val p = page("Мои игры", "Твоя коллекция в одном месте.")
         val header = LinearLayout(this).apply {
@@ -295,9 +297,7 @@ class MainActivity : Activity() {
             p.addView(button("Обновить библиотеку  ↻", false) { scanGames(); showScreen("library", false) })
             p.addView(spacer(14))
             if (games.isEmpty()) {
-                p.addView(text("Сканирую папку…", 13f, 0xFFB9C8DC.toInt()))
-                scanGames()
-                if (games.isEmpty()) p.addView(emptyLibrary())
+                p.addView(emptyLibrary())
             } else {
                 val grid = GridLayout(this).apply {
                     columnCount = 2
