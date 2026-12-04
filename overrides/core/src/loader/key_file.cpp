@@ -1,6 +1,7 @@
 #include "sweatch/loader/key_file.hpp"
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace sweatch::loader {
 namespace {
