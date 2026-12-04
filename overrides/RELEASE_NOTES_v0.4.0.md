@@ -1,16 +1,17 @@
-# Sweatch v0.4.0 — NRO parser foundation
+# Sweatch v0.4.0 — Android NRO Inspector prototype
 
 ## Included
-- Bounded NRO0 header parsing with text/rodata/data segment views and BSS size.
-- Validation for magic, header size, declared file size, 4 KiB segment alignment, segment bounds and overlap.
-- Dedicated malformed-input regression tests.
-- CI updated to compile the loader and run the NRO test target.
+- Android document picker for user-selected NRO files.
+- Native C++ NRO0 parser exposed to Kotlin through JNI.
+- Reports file size, text/rodata/data segment sizes and BSS size.
+- Rejects malformed magic, truncated headers, invalid declared sizes, misaligned/out-of-bounds segments and overlaps.
+- Three selectable UI themes: Liquid Glass (first-run default), Material and Sweatch Classic. Selection persists across restarts.
+- Native CI tests are a release prerequisite.
 
 ## Not included
-- NSO/NSP/PFS0/XCI parsing.
-- NRO relocation or guest process mapping.
+- NRO relocation, guest address-space mapping or process bootstrap.
 - Horizon OS services, exception delivery, full AArch64 execution, Tegra X1 GPU, Vulkan, audio or HID.
-- Running retail games or general homebrew.
+- Running homebrew or retail Switch games.
 - Physical-device verification.
 
-The Android artifact built by CI remains a debug-signed development shell. Do not present it as a playable Switch emulator.
+This is a working NRO inspection application and an emulator-development prototype, not a playable Nintendo Switch emulator. APK is debug-signed.
