@@ -159,9 +159,19 @@ class MainActivity : Activity() {
         if ((requestCode != 41 && requestCode != 42 && requestCode != 43) || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IllegalStateException("Не удалось открыть файл")
-            if (bytes.size > 256 * 1024 * 1024) throw IllegalArgumentException("Файл больше лимита 256 MiB")
+            val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(64 * 1024)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 256 * 1024 * 1024) throw IllegalArgumentException("Файл больше лимита 256 MiB")
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: throw IllegalStateException("Не удалось открыть файл")
             val result = when (requestCode) { 42 -> nativeInspectNsp(bytes); 43 -> nativeInspectNso(bytes); else -> nativeInspectNro(bytes) }
             status.text = result
         } catch (e: Exception) {
