@@ -162,8 +162,7 @@ class MainActivity : Activity() {
     }
 
     private fun welcomeScreen() {
-        val p = page("Твоя игровая
-библиотека.", "Sweatch — единое пространство для твоих игр, настроек и будущей эмуляции Nintendo Switch.")
+        val p = page("Твоя игровая\\nбиблиотека.", "Sweatch — единое пространство для твоих игр, настроек и будущей эмуляции Nintendo Switch.")
         p.addView(spacer(34))
         val hero = FrameLayout(this).apply {
             background = gradient(0x665D9DDB, 0x223A5D91, 34)
@@ -194,8 +193,7 @@ class MainActivity : Activity() {
 
     private fun setupScreen() {
         val scroll = ScrollView(this)
-        val p = page("Подключим
-твою библиотеку", "Выбери папку с файлами игр и добавь ключи, которыми имеешь право пользоваться.")
+        val p = page("Подключим\\nтвою библиотеку", "Выбери папку с файлами игр и добавь ключи, которыми имеешь право пользоваться.")
         p.addView(spacer(20))
         p.addView(label("01  /  ПАПКА С ИГРАМИ"))
         p.addView(spacer(8))
@@ -237,8 +235,7 @@ class MainActivity : Activity() {
 
     private fun profileScreen() {
         val scroll = ScrollView(this)
-        val p = page("Настроим
-под тебя", "Выбери имя профиля и внешний вид Sweatch. Эти параметры можно поменять позже.")
+        val p = page("Настроим\\nпод тебя", "Выбери имя профиля и внешний вид Sweatch. Эти параметры можно поменять позже.")
         p.addView(spacer(24))
         p.addView(label("ИМЯ ПРОФИЛЯ"))
         val name = EditText(this).apply {
