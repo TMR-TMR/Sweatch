@@ -13,6 +13,7 @@ add_library(sweatch_core STATIC
  core/src/memory/aarch64_mmu.cpp
  core/src/loader/nro_image.cpp
  core/src/loader/pfs0_archive.cpp
+ core/src/loader/nso_image.cpp
  core/src/runtime/runtime.cpp
  core/src/soc/virtual_soc.cpp)
 target_include_directories(sweatch_core PUBLIC core/include)
@@ -36,6 +37,9 @@ if(SWEATCH_BUILD_TESTS)
  add_executable(sweatch_pfs0_tests tests/test_pfs0.cpp)
  target_link_libraries(sweatch_pfs0_tests PRIVATE sweatch_core)
  add_test(NAME sweatch_pfs0_tests COMMAND sweatch_pfs0_tests)
+ add_executable(sweatch_nso_tests tests/test_nso.cpp)
+ target_link_libraries(sweatch_nso_tests PRIVATE sweatch_core)
+ add_test(NAME sweatch_nso_tests COMMAND sweatch_nso_tests)
 endif()
 if(ANDROID)
  add_library(sweatch_jni SHARED app/src/main/cpp/native_bridge.cpp)
