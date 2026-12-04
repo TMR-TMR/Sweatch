@@ -1,6 +1,7 @@
 #include "sweatch/loader/nro_image.hpp"
 #include <array>
 #include <limits>
+#include <utility>
 namespace sweatch::loader {
 namespace {
 constexpr std::size_t kHeaderSize=0x80U;
