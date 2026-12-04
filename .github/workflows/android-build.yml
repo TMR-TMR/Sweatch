@@ -4,19 +4,18 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   android-debug:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract prepared source tree
+      - name: Extract prepared source tree and apply tracked overrides
         run: |
           mkdir -p project
           tar -xzf releases/Sweatch-v0.1.0-source.tar.gz -C project
+          cp -a overrides/. project/
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
