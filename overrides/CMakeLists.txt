@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.22)
+project(sweatch_core VERSION 0.3.0 LANGUAGES CXX)
+if(ANDROID)
+ set(SWEATCH_TESTS_DEFAULT OFF)
+else()
+ set(SWEATCH_TESTS_DEFAULT ON)
+endif()
+option(SWEATCH_BUILD_TESTS "Build native unit tests" ${SWEATCH_TESTS_DEFAULT})
+option(SWEATCH_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
+add_library(sweatch_core STATIC
+ core/src/cpu/interpreter.cpp
+ core/src/memory/memory_bus.cpp
+ core/src/memory/aarch64_mmu.cpp
+ core/src/runtime/runtime.cpp
+ core/src/soc/virtual_soc.cpp)
+target_include_directories(sweatch_core PUBLIC core/include)
+target_compile_features(sweatch_core PUBLIC cxx_std_20)
+target_compile_options(sweatch_core PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Wconversion;-Wsign-conversion>)
+if(SWEATCH_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+ target_compile_options(sweatch_core PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+ target_link_options(sweatch_core PUBLIC -fsanitize=address,undefined)
+endif()
+if(SWEATCH_BUILD_TESTS)
+ enable_testing()
+ add_executable(sweatch_tests tests/test_main.cpp)
+ target_link_libraries(sweatch_tests PRIVATE sweatch_core)
+ add_test(NAME sweatch_tests COMMAND sweatch_tests)
+endif()
+if(ANDROID)
+ add_library(sweatch_jni SHARED app/src/main/cpp/native_bridge.cpp)
+ target_link_libraries(sweatch_jni PRIVATE sweatch_core)
+ target_compile_features(sweatch_jni PRIVATE cxx_std_20)
+endif()
