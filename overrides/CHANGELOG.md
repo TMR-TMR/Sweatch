@@ -1,11 +1,12 @@
 # Changelog
 
-## [0.3.0] - 2026-12-04
-- Add isolated AArch64 TTBR0 stage-1 MMU bring-up for 4 KiB / 39-bit lower VA.
-- Add AP, AF, PXN/UXN permission checks and explicit translation faults.
-- Add virtual read/write helpers that split accesses at page boundaries.
-- Add MMU regression coverage and architecture notes.
+## v0.4.0 — NRO parser foundation
+- Add a bounds-checked NRO0 parser with borrowed views of text, rodata and data segments.
+- Reject invalid magic, truncated headers, invalid declared sizes, misaligned/out-of-bounds segments and overlaps.
+- Add a dedicated parser regression test executable and CI target.
+- Document the boundary between file parsing and future guest process loading.
 
-## [0.2.0] - 2026-12-04
-- Expand the partial AArch64 interpreter instruction subset.
-- Add CPU/NPU architecture notes and CI build/release workflows.
+## v0.3.0 — AArch64 MMU bring-up preview
+- Add a partial TTBR0 stage-1 4 KiB / 39-bit page-table walker.
+- Add permission, AF and execute-never checks with regression tests.
+- Keep the MMU isolated from CPU fetch/data until architectural integration is verified.
