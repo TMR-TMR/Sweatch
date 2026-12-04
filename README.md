@@ -2,16 +2,22 @@
 
 **Experimental Android ARM64 virtual-console research project targeting the first-generation Nintendo Switch (Tegra X1 family).**
 
-> v0.3.0 is a development preview, not a playable Nintendo Switch emulator.
+> v0.4.0 is under development. The current milestone adds bounded NRO0 parsing; it does not yet load or execute Switch homebrew or retail games.
 
-## Latest preview — v0.3.0
-- Isolated AArch64 stage-1 TTBR0 MMU bring-up for 4 KiB pages and 39-bit lower virtual addresses.
-- Three-level L1/L2/L3 translation walk.
-- AP permissions, Access Flag, PXN/UXN checks and explicit translation faults.
-- Virtual reads/writes split at page boundaries.
-- Dedicated MMU regression tests.
+## Current development milestone — v0.4.0
+- Parse the NRO0 header and expose bounded text, read-only and data segment views.
+- Read BSS size.
+- Reject invalid magic, truncated headers, invalid declared lengths, misaligned/out-of-range segments and overlapping segments.
+- Add dedicated parser regression tests.
 
-The MMU is **not yet connected** to guest instruction fetch or CPU data accesses. TCR decoding, TTBR1, TLB/ASIDs, exception delivery, MMIO, JIT, Tegra/Maxwell GPU, Vulkan, firmware boot, game execution, audio/HID and QNN are future work.
+The parser borrows the caller's file buffer. It does not map guest memory, process relocations, construct a Horizon OS process or execute the image. NSO/NSP/PFS0/XCI are not supported.
+
+## Existing core
+- Partial AArch64 instruction interpreter.
+- Partial, isolated TTBR0 stage-1 MMU model.
+- Memory bus, runtime lifecycle and virtual SoC scaffolding.
+
+The MMU is not yet a complete architectural implementation and is not connected to all CPU fetch/data accesses. TLB/ASIDs, exception delivery, process mapping, Horizon services, Tegra/Maxwell GPU, Vulkan, firmware boot, game execution, audio/HID and QNN remain future work.
 
 ## Releases
 - [Sweatch v0.3.0 — AArch64 MMU bring-up preview](https://github.com/TMR-TMR/Sweatch/releases/tag/v0.3.0)
