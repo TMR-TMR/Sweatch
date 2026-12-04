@@ -64,9 +64,19 @@ class MainActivity : Activity() {
 
     private fun glass(fill: Int = 0x24FFFFFF, stroke: Int = 0x55FFFFFF, radius: Int = 24): GradientDrawable =
         GradientDrawable().apply {
-            setColor(fill)
+            val themedFill = when (selectedTheme) {
+                "Material" -> 0xFF202B3A.toInt()
+                "Sweatch Classic" -> 0xFF202020.toInt()
+                else -> fill
+            }
+            val themedStroke = when (selectedTheme) {
+                "Material" -> 0xFF46566B.toInt()
+                "Sweatch Classic" -> 0xFF454545.toInt()
+                else -> stroke
+            }
+            setColor(themedFill)
             cornerRadius = dp(radius).toFloat()
-            setStroke(dp(1), stroke)
+            setStroke(dp(1), themedStroke)
         }
 
     private fun gradient(top: Int, bottom: Int, radius: Int = 26): GradientDrawable =
