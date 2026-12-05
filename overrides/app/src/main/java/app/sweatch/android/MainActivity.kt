@@ -24,6 +24,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
 import kotlin.math.max
 
 class MainActivity : Activity() {
@@ -40,8 +42,24 @@ class MainActivity : Activity() {
     external fun nativeInspectNro(data: ByteArray): String
     external fun nativeInspectNsp(data: ByteArray): String
     external fun nativeInspectNso(data: ByteArray): String
+    external fun nativeInspectNca(data: ByteArray, prodKeys: ByteArray, titleKeys: ByteArray): String
     external fun nativeValidateKeyFile(data: ByteArray, titleFile: Boolean): String
     external fun nativeValidateKeySet(prodData: ByteArray, titleData: ByteArray): String
+
+    // Called by JNI for one AES-128 ECB block. XTS composition remains in the audited core.
+    @Suppress("unused")
+    private fun aes128EcbBlock(key: ByteArray, block: ByteArray, encrypt: Boolean): ByteArray {
+        require(key.size == 16 && block.size == 16) { "AES-128 requires 16-byte key and block" }
+        try {
+            val cipher = Cipher.getInstance("AES/ECB/NoPadding")
+            cipher.init(if (encrypt) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE,
+                SecretKeySpec(key, "AES"))
+            return cipher.doFinal(block)
+        } finally {
+            key.fill(0)
+            block.fill(0)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -521,7 +539,7 @@ class MainActivity : Activity() {
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameCol) ?: continue
                     val ext = name.substringAfterLast('.', "").lowercase()
-                    if (ext in listOf("nsp", "nro", "nso")) {
+                    if (ext in listOf("nsp", "nro", "nso", "nca")) {
                         val documentId = cursor.getString(idCol)
                         val fileUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
                         games.add(GameEntry(name.substringBeforeLast('.', name), fileUri, ext))
@@ -549,6 +567,18 @@ class MainActivity : Activity() {
             val result = when (game.extension) {
                 "nsp" -> nativeInspectNsp(bytes)
                 "nso" -> nativeInspectNso(bytes)
+                "nca" -> {
+                    val prodUri = prefs.getString("prod_keys_uri", null)?.let(Uri::parse)
+                        ?: throw IllegalStateException("Сначала выбери prod.keys")
+                    val titleUri = prefs.getString("title_keys_uri", null)?.let(Uri::parse)
+                        ?: throw IllegalStateException("Сначала выбери title.keys")
+                    val prod = readKeyFile(prodUri)
+                    try {
+                        val title = readKeyFile(titleUri)
+                        try { nativeInspectNca(bytes, prod, title) }
+                        finally { title.fill(0) }
+                    } finally { prod.fill(0) }
+                }
                 else -> nativeInspectNro(bytes)
             }
             statusDialog(result)
