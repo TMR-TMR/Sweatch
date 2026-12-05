@@ -258,16 +258,16 @@ bool android_aes_provider_self_test(AndroidAesContext& context) noexcept {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_app_sweatch_android_MainActivity_nativeInspectNca(
-    JNIEnv* env, jobject activity, jbyteArray nca_input,
+    JNIEnv* env, jobject activity, jbyteArray nca_input, jlong nca_file_size,
     jbyteArray production_input, jbyteArray title_input) {
     if (nca_input == nullptr || production_input == nullptr || title_input == nullptr)
         return env->NewStringUTF("Для проверки NCA нужны файл и оба файла ключей");
     const jsize nca_length = env->GetArrayLength(nca_input);
     const jsize production_length = env->GetArrayLength(production_input);
     const jsize title_length = env->GetArrayLength(title_input);
-    if (nca_length < 0xC00 || production_length <= 0 || title_length <= 0 ||
+    if (nca_length != 0xC00 || nca_file_size < 0xC00 || production_length <= 0 || title_length <= 0 ||
         production_length > 1024 * 1024 || title_length > 1024 * 1024)
-        return env->NewStringUTF("NCA должен содержать минимум 0xC00 байт; файлы ключей — до 1 MiB");
+        return env->NewStringUTF("Нужны первые 0xC00 байт NCA, корректный размер файла и файлы ключей до 1 MiB");
 
     jbyte* nca_bytes = env->GetByteArrayElements(nca_input, nullptr);
     jbyte* production_bytes = env->GetByteArrayElements(production_input, nullptr);
@@ -326,7 +326,7 @@ Java_app_sweatch_android_MainActivity_nativeInspectNca(
                     } else {
                         sweatch::loader::NcaHeaderView header{};
                         const auto parsed = sweatch::loader::parse_nca_header(
-                            plaintext, static_cast<std::uint64_t>(nca_length), header);
+                            plaintext, static_cast<std::uint64_t>(nca_file_size), header);
                         if (!parsed) {
                             message = std::string("Заголовок расшифрован, но не прошёл проверку: ") +
                                       sweatch::loader::to_string(parsed.error);
