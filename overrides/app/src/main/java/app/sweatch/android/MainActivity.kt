@@ -436,12 +436,15 @@ class MainActivity : Activity() {
         val prodUri = prefs.getString("prod_keys_uri", null)?.let(Uri::parse) ?: return null
         val titleUri = prefs.getString("title_keys_uri", null)?.let(Uri::parse) ?: return null
         val prod = readKeyFile(prodUri)
-        val title = readKeyFile(titleUri)
-        return try {
-            nativeValidateKeySet(prod, title)
+        try {
+            val title = readKeyFile(titleUri)
+            try {
+                nativeValidateKeySet(prod, title)
+            } finally {
+                title.fill(0)
+            }
         } finally {
             prod.fill(0)
-            title.fill(0)
         }
     }
 
