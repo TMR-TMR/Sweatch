@@ -1,0 +1,99 @@
+#include "sweatch/loader/nca_header_crypto.hpp"
+#include <openssl/evp.h>
+#include <array>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+using namespace sweatch::loader;
+
+namespace {
+bool aes_ecb(void*, std::span<const std::byte,16> key,
+             std::span<const std::byte,16> input,
+             std::span<std::byte,16> output, bool encrypt) noexcept {
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    if (!ctx) return false;
+    const EVP_CIPHER* cipher = EVP_aes_128_ecb();
+    bool ok = (encrypt ? EVP_EncryptInit_ex(ctx,cipher,nullptr,
+                    reinterpret_cast<const unsigned char*>(key.data()),nullptr)
+                       : EVP_DecryptInit_ex(ctx,cipher,nullptr,
+                    reinterpret_cast<const unsigned char*>(key.data()),nullptr)) == 1;
+    ok = ok && EVP_CIPHER_CTX_set_padding(ctx,0) == 1;
+    int written=0, final_written=0;
+    if (ok) {
+        ok = (encrypt ? EVP_EncryptUpdate(ctx,
+                    reinterpret_cast<unsigned char*>(output.data()),&written,
+                    reinterpret_cast<const unsigned char*>(input.data()),16)
+                      : EVP_DecryptUpdate(ctx,
+                    reinterpret_cast<unsigned char*>(output.data()),&written,
+                    reinterpret_cast<const unsigned char*>(input.data()),16)) == 1;
+    }
+    if (ok) {
+        ok = (encrypt ? EVP_EncryptFinal_ex(ctx,
+                    reinterpret_cast<unsigned char*>(output.data())+written,&final_written)
+                      : EVP_DecryptFinal_ex(ctx,
+                    reinterpret_cast<unsigned char*>(output.data())+written,&final_written)) == 1;
+    }
+    EVP_CIPHER_CTX_free(ctx);
+    return ok && written+final_written==16;
+}
+
+bool xts_sector(std::span<const std::byte,512> input,
+                std::span<std::byte,512> output,
+                std::span<const std::byte,32> key,
+                std::uint64_t sector, bool encrypt) {
+    std::array<unsigned char,16> iv{};
+    for (std::size_t i=0;i<8U;++i)
+        iv[8U+i]=static_cast<unsigned char>((sector>>((7U-i)*8U))&0xFFU);
+    EVP_CIPHER_CTX* ctx=EVP_CIPHER_CTX_new();
+    if(!ctx) return false;
+    bool ok=(encrypt ? EVP_EncryptInit_ex(ctx,EVP_aes_128_xts(),nullptr,
+                    reinterpret_cast<const unsigned char*>(key.data()),iv.data())
+                      : EVP_DecryptInit_ex(ctx,EVP_aes_128_xts(),nullptr,
+                    reinterpret_cast<const unsigned char*>(key.data()),iv.data()))==1;
+    ok=ok && EVP_CIPHER_CTX_set_padding(ctx,0)==1;
+    int written=0, final_written=0;
+    if(ok) ok=(encrypt ? EVP_EncryptUpdate(ctx,
+                    reinterpret_cast<unsigned char*>(output.data()),&written,
+                    reinterpret_cast<const unsigned char*>(input.data()),512)
+                      : EVP_DecryptUpdate(ctx,
+                    reinterpret_cast<unsigned char*>(output.data()),&written,
+                    reinterpret_cast<const unsigned char*>(input.data()),512))==1;
+    if(ok) ok=(encrypt ? EVP_EncryptFinal_ex(ctx,
+                    reinterpret_cast<unsigned char*>(output.data())+written,&final_written)
+                      : EVP_DecryptFinal_ex(ctx,
+                    reinterpret_cast<unsigned char*>(output.data())+written,&final_written))==1;
+    EVP_CIPHER_CTX_free(ctx);
+    return ok && written+final_written==512;
+}
+
+void test_layout(char version, bool nca2) {
+    NcaHeaderKey header_key{};
+    for(std::size_t i=0;i<header_key.bytes.size();++i)
+        header_key.bytes[i]=std::byte((i*7U+11U)&0xFFU);
+    std::array<std::byte,0xC00> plain{}, encrypted{}, recovered{};
+    for(std::size_t i=0;i<plain.size();++i)
+        plain[i]=std::byte((i*29U+17U)&0xFFU);
+    plain[0x200]=std::byte{'N'};
+    plain[0x201]=std::byte{'C'};
+    plain[0x202]=std::byte{'A'};
+    plain[0x203]=std::byte{static_cast<unsigned char>(version)};
+    for(std::size_t sector=0;sector<6U;++sector) {
+        const auto in=std::span<const std::byte,512>(plain.data()+sector*512U,512U);
+        auto out=std::span<std::byte,512>(encrypted.data()+sector*512U,512U);
+        const std::uint64_t tweak_sector=(nca2 && sector>=2U) ? 0U : sector;
+        assert(xts_sector(in,out,header_key.bytes,tweak_sector,true));
+    }
+    const auto result=decrypt_nca_header(encrypted,header_key,aes_ecb,nullptr,recovered);
+    assert(result);
+    assert(recovered==plain);
+    header_key.clear();
+}
+}
+
+int main() {
+    test_layout('3',false);
+    test_layout('2',true);
+    return 0;
+}
