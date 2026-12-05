@@ -41,4 +41,10 @@ int main() {
 
     clear_key_file(production);
     clear_key_file(title);
+
+    KeyFileView wrong_kind{};
+    assert(parse_key_file("key=00112233445566778899aabbccddeeff\\n", KeyFileKind::Title, wrong_kind));
+    merged = merge_key_files(wrong_kind, title, store);
+    assert(merged.error == KeyStoreError::InvalidInput);
+    clear_key_file(wrong_kind);
 }
