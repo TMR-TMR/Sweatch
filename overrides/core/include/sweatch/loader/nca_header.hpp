@@ -7,7 +7,8 @@
 namespace sweatch::loader {
 enum class NcaError : std::uint8_t {
     None, HeaderTooSmall, BadMagic, InvalidContentType, InvalidDistributionType,
-    InvalidContentSize, InvalidSectionRange, SectionBeforeHeader, AllocationFailure
+    InvalidContentSize, InvalidSectionRange, SectionBeforeHeader, InvalidFsHeaderVersion, InvalidFsType, InvalidHashType,
+    InvalidEncryptionType, InvalidMetadataHashType, AllocationFailure
 };
 struct NcaSection {
     std::uint32_t media_start{};
@@ -15,6 +16,11 @@ struct NcaSection {
     std::uint64_t offset{};
     std::uint64_t size{};
     bool present{};
+    std::uint16_t fs_version{};
+    std::uint8_t fs_type{};
+    std::uint8_t hash_type{};
+    std::uint8_t encryption_type{};
+    std::uint8_t metadata_hash_type{};
 };
 struct NcaHeaderView {
     std::array<char,4> magic{};
