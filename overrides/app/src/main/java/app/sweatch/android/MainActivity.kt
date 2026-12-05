@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     external fun nativeInspectNsp(data: ByteArray): String
     external fun nativeInspectNso(data: ByteArray): String
     external fun nativeValidateKeyFile(data: ByteArray, titleFile: Boolean): String
+    external fun nativeValidateKeySet(prodData: ByteArray, titleData: ByteArray): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -418,6 +419,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun validateSelectedKeySet(): String? {
+        val prodUri = prefs.getString("prod_keys_uri", null)?.let(Uri::parse) ?: return null
+        val titleUri = prefs.getString("title_keys_uri", null)?.let(Uri::parse) ?: return null
+        val prod = readKeyFile(prodUri)
+        val title = readKeyFile(titleUri)
+        return try {
+            nativeValidateKeySet(prod, title)
+        } finally {
+            prod.fill(0)
+            title.fill(0)
+        }
+    }
+
     private fun validateKeyFile(uri: Uri, titleFile: Boolean): String {
         val bytes = readKeyFile(uri)
         return try {
@@ -451,12 +465,16 @@ class MainActivity : Activity() {
                     prefs.edit().putString("prod_keys_uri", uri.toString())
                         .putString("prod_keys_name", displayName(uri))
                         .putString("prod_keys_status", report).apply()
+                    val merged = validateSelectedKeySet()
+                    if (merged != null) prefs.edit().putString("key_store_status", merged).apply()
                 }
                 45 -> {
                     val report = validateKeyFile(uri, true)
                     prefs.edit().putString("title_keys_uri", uri.toString())
                         .putString("title_keys_name", displayName(uri))
                         .putString("title_keys_status", report).apply()
+                    val merged = validateSelectedKeySet()
+                    if (merged != null) prefs.edit().putString("key_store_status", merged).apply()
                 }
                 46 -> {
                     prefs.edit().putString("games_folder_uri", uri.toString()).putString("games_folder_name", displayName(uri)).apply()
