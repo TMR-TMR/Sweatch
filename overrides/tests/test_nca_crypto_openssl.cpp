@@ -1,5 +1,6 @@
 #include "sweatch/loader/nca_header_crypto.hpp"
 #include "sweatch/loader/nca_key_area.hpp"
+#include "sweatch/loader/nca_section_crypto.hpp"
 #include <openssl/evp.h>
 #include <array>
 #include <cassert>
@@ -91,6 +92,48 @@ void test_key_area() {
     assert(decrypt_nca_key_area(store,header,encrypted,aes_ecb,nullptr,result)==NcaKeyAreaError::None);
     assert(result.keys==plain);
     clear_key_store(store);
+}
+
+void test_section_ctr() {
+    std::array<std::byte,16> key{};
+    std::array<std::byte,8> section_ctr{};
+    for(std::size_t i=0;i<key.size();++i) key[i]=std::byte(i*3U+1U);
+    for(std::size_t i=0;i<section_ctr.size();++i) section_ctr[i]=std::byte(0x20U+i);
+    constexpr std::uint64_t section_offset=0x600U;
+    std::array<std::byte,16> iv{};
+    for(std::size_t i=0;i<8U;++i) iv[i]=section_ctr[7U-i];
+    for(std::size_t i=0;i<8U;++i)
+        iv[8U+i]=std::byte(((section_offset>>4U)>>((7U-i)*8U))&0xFFU);
+
+    std::array<std::byte,1024> plain{}, encrypted{}, recovered{};
+    for(std::size_t i=0;i<plain.size();++i) plain[i]=std::byte((i*37U+9U)&0xFFU);
+    EVP_CIPHER_CTX* ctx=EVP_CIPHER_CTX_new();
+    assert(ctx!=nullptr);
+    assert(EVP_EncryptInit_ex(ctx,EVP_aes_128_ctr(),nullptr,
+        reinterpret_cast<const unsigned char*>(key.data()),
+        reinterpret_cast<const unsigned char*>(iv.data()))==1);
+    int written=0, final_written=0;
+    assert(EVP_EncryptUpdate(ctx,reinterpret_cast<unsigned char*>(encrypted.data()),
+        &written,reinterpret_cast<const unsigned char*>(plain.data()),1024)==1);
+    assert(EVP_EncryptFinal_ex(ctx,reinterpret_cast<unsigned char*>(encrypted.data())+written,
+        &final_written)==1);
+    EVP_CIPHER_CTX_free(ctx);
+    assert(written+final_written==1024);
+
+    assert(decrypt_nca_section_ctr(encrypted,recovered,key,section_ctr,section_offset,0,
+        aes_ecb,nullptr));
+    assert(recovered==plain);
+
+    std::array<std::byte,333> partial{};
+    assert(decrypt_nca_section_ctr(
+        std::span<const std::byte>(encrypted).subspan(137U,333U),partial,key,
+        section_ctr,section_offset,137U,aes_ecb,nullptr));
+    assert(std::equal(partial.begin(),partial.end(),plain.begin()+137));
+    assert(decrypt_nca_section_ctr(encrypted,std::span<std::byte>(recovered).first(10U),
+        key,section_ctr,section_offset,0,aes_ecb,nullptr).error==
+        NcaSectionCryptoError::OutputTooSmall);
+    assert(decrypt_nca_section_ctr(encrypted,recovered,key,section_ctr,section_offset+1U,0,
+        aes_ecb,nullptr).error==NcaSectionCryptoError::InvalidSectionOffset);
 }
 
 void test_layout(char version, bool nca2) {
