@@ -7,7 +7,8 @@ enum class KeyStoreError : std::uint8_t {
     None,
     ConflictingDuplicate,
     TooManyEntries,
-    AllocationFailure
+    AllocationFailure,
+    InvalidInput
 };
 
 struct KeyStore {
