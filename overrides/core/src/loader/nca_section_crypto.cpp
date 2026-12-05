@@ -9,21 +9,14 @@ void wipe(std::span<std::byte> bytes) noexcept {
     for(std::size_t i=0;i<bytes.size();++i) p[i]=std::byte{0};
 }
 bool add_counter(std::array<std::byte,16>& counter,std::uint64_t blocks) noexcept {
-    for(std::size_t i=0;i<8U;++i) {
-        const auto index=15U-i;
-        const auto add=static_cast<unsigned>((blocks>>(i*8U))&0xFFU);
-        const auto sum=std::to_integer<unsigned>(counter[index])+add;
-        counter[index]=std::byte(sum&0xFFU);
-        const auto carry=sum>>8U;
-        if(carry==0U) {
-            blocks >>= (i+1U)*8U;
-            if(blocks==0U) return true;
-            // Remaining high bytes are added on the next iterations.
-        } else {
-            blocks=(blocks>>(8U)) + 1U;
-        }
-    }
-    return blocks==0U;
+    std::uint64_t low=0;
+    for(std::size_t i=8U;i<16U;++i)
+        low=(low<<8U)|std::to_integer<std::uint8_t>(counter[i]);
+    if(blocks>std::numeric_limits<std::uint64_t>::max()-low) return false;
+    low+=blocks;
+    for(std::size_t i=0;i<8U;++i)
+        counter[15U-i]=std::byte((low>>(i*8U))&0xFFU);
+    return true;
 }
 void increment_counter(std::array<std::byte,16>& counter) noexcept {
     for(std::size_t i=16U;i>0U;--i) {
