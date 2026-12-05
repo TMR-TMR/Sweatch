@@ -88,6 +88,64 @@ Java_app_sweatch_android_MainActivity_nativeInspectNso(JNIEnv* env, jobject, jby
     return env->NewStringUTF(message.c_str());
 }
 
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_app_sweatch_android_MainActivity_nativeValidateKeySet(
+    JNIEnv* env, jobject, jbyteArray production_input, jbyteArray title_input) {
+    if (production_input == nullptr || title_input == nullptr) {
+        return env->NewStringUTF("Оба файла ключей должны быть выбраны");
+    }
+    const jsize production_length = env->GetArrayLength(production_input);
+    const jsize title_length = env->GetArrayLength(title_input);
+    if (production_length <= 0 || title_length <= 0 ||
+        production_length > 1024 * 1024 || title_length > 1024 * 1024) {
+        return env->NewStringUTF("Один из файлов пуст или превышает 1 MiB");
+    }
+    jbyte* production_bytes = env->GetByteArrayElements(production_input, nullptr);
+    if (production_bytes == nullptr) return env->NewStringUTF("Недостаточно памяти для prod.keys");
+    jbyte* title_bytes = env->GetByteArrayElements(title_input, nullptr);
+    if (title_bytes == nullptr) {
+        volatile jbyte* wipe = production_bytes;
+        for (jsize i = 0; i < production_length; ++i) wipe[i] = 0;
+        env->ReleaseByteArrayElements(production_input, production_bytes, JNI_ABORT);
+        return env->NewStringUTF("Недостаточно памяти для title.keys");
+    }
+    sweatch::loader::KeyFileView production{};
+    sweatch::loader::KeyFileView title{};
+    sweatch::loader::KeyStore store{};
+    const auto production_result = sweatch::loader::parse_key_file(
+        std::string_view(reinterpret_cast<const char*>(production_bytes), static_cast<std::size_t>(production_length)),
+        sweatch::loader::KeyFileKind::Production, production);
+    const auto title_result = sweatch::loader::parse_key_file(
+        std::string_view(reinterpret_cast<const char*>(title_bytes), static_cast<std::size_t>(title_length)),
+        sweatch::loader::KeyFileKind::Title, title);
+    std::string message;
+    if (!production_result) {
+        message = std::string("prod.keys: ") + sweatch::loader::to_string(production_result.error);
+    } else if (!title_result) {
+        message = std::string("title.keys: ") + sweatch::loader::to_string(title_result.error);
+    } else {
+        const auto merged = sweatch::loader::merge_key_files(production, title, store);
+        if (!merged) {
+            message = std::string("Наборы ключей не объединены: ") + sweatch::loader::to_string(merged.error);
+        } else {
+            message = "Наборы объединены в памяти. Уникальных записей: " +
+                      std::to_string(merged.unique_entries) +
+                      ". Проверка криптографической пригодности не выполнялась.";
+        }
+    }
+    sweatch::loader::clear_key_store(store);
+    sweatch::loader::clear_key_file(production);
+    sweatch::loader::clear_key_file(title);
+    volatile jbyte* wipe_production = production_bytes;
+    volatile jbyte* wipe_title = title_bytes;
+    for (jsize i = 0; i < production_length; ++i) wipe_production[i] = 0;
+    for (jsize i = 0; i < title_length; ++i) wipe_title[i] = 0;
+    env->ReleaseByteArrayElements(production_input, production_bytes, JNI_ABORT);
+    env->ReleaseByteArrayElements(title_input, title_bytes, JNI_ABORT);
+    return env->NewStringUTF(message.c_str());
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_app_sweatch_android_MainActivity_nativeValidateKeyFile(
     JNIEnv* env, jobject, jbyteArray input, jboolean title_file) {
