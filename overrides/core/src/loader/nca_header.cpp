@@ -66,6 +66,30 @@ NcaParseResult parse_nca_header(std::span<const std::byte> bytes,
             return {NcaError::InvalidSectionRange};
         parsed.sections[i] = {start,end,offset,finish-offset,true};
     }
+
+    // The corresponding 0x200-byte FS header is part of the decrypted 0xC00 area.
+    for (std::size_t i=0;i<parsed.sections.size();++i) {
+        auto& section=parsed.sections[i];
+        if (!section.present) continue;
+        const auto fs_base=kMainHeaderEnd+i*0x200U;
+        const auto fs_version=static_cast<std::uint16_t>(
+            std::to_integer<std::uint8_t>(bytes[fs_base]) |
+            (std::uint16_t(std::to_integer<std::uint8_t>(bytes[fs_base+1U]))<<8U));
+        const auto fs_type=std::to_integer<std::uint8_t>(bytes[fs_base+2U]);
+        const auto hash_type=std::to_integer<std::uint8_t>(bytes[fs_base+3U]);
+        const auto encryption_type=std::to_integer<std::uint8_t>(bytes[fs_base+4U]);
+        const auto metadata_hash_type=std::to_integer<std::uint8_t>(bytes[fs_base+5U]);
+        if (fs_version!=2U) return {NcaError::InvalidFsHeaderVersion};
+        if (fs_type>1U) return {NcaError::InvalidFsType};
+        if (hash_type>6U) return {NcaError::InvalidHashType};
+        if (encryption_type>6U) return {NcaError::InvalidEncryptionType};
+        if (metadata_hash_type>1U) return {NcaError::InvalidMetadataHashType};
+        section.fs_version=fs_version;
+        section.fs_type=fs_type;
+        section.hash_type=hash_type;
+        section.encryption_type=encryption_type;
+        section.metadata_hash_type=metadata_hash_type;
+    }
     out = parsed;
     return {};
 }
@@ -79,6 +103,11 @@ const char* to_string(NcaError e) noexcept {
     case NcaError::InvalidContentSize: return "NCA content size is inconsistent";
     case NcaError::InvalidSectionRange: return "invalid NCA section media range";
     case NcaError::SectionBeforeHeader: return "NCA section overlaps its header";
+    case NcaError::InvalidFsHeaderVersion: return "unsupported NCA FS header version";
+    case NcaError::InvalidFsType: return "invalid NCA filesystem type";
+    case NcaError::InvalidHashType: return "invalid NCA filesystem hash type";
+    case NcaError::InvalidEncryptionType: return "invalid NCA filesystem encryption type";
+    case NcaError::InvalidMetadataHashType: return "invalid NCA metadata hash type";
     case NcaError::AllocationFailure: return "allocation failure";
     }
     return "unknown NCA error";
