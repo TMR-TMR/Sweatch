@@ -21,6 +21,7 @@ struct NcaSection {
     std::uint8_t hash_type{};
     std::uint8_t encryption_type{};
     std::uint8_t metadata_hash_type{};
+    std::array<std::byte,8> section_ctr{};
 };
 struct NcaHeaderView {
     std::array<char,4> magic{};
