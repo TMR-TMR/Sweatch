@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented through the Android SAF picker, native parser bridge, and in-memory merge validation. NCA cryptography is not implemented.
+Implemented through the Android SAF picker, native parser bridge, AES-backed NCA header inspection, and in-memory key handling. Section decryption and game execution are not implemented.
 
 ## Scope
 
@@ -33,16 +33,16 @@ Sweatch accepts user-selected `prod.keys` and `title.keys` files. This RFC defin
 
 - Once both persisted SAF documents are selected, the app reads each within the 1 MiB bound, parses them, and merges their entries in native memory.
 - Same-name entries with identical byte values are deduplicated. Same-name entries with different values reject the entire merge and clear the partial store.
-- The merged store is cleared immediately after reporting the unique entry count. It is not persisted and is not yet connected to NCA decryption.
+- The merged store is cleared after each operation. For NCA header inspection, the app reparses the user-selected key files for that operation, extracts `nca_header_key`, decrypts the 0xC00-byte header, parses its metadata, and then clears temporary key material.
 - The UI stores only the non-secret merge summary. Temporary Kotlin arrays, parsed key-file views, the merged store, and JNI input buffers are cleared on the normal processing path.
 
 ## Next steps
 
 1. The NCA header transform now has a narrow injected AES-128-ECB block-provider interface. It reads the 32-byte `nca_header_key` entry from the merged key store and implements six 0x200-byte XTS sectors, including the big-endian sector-number tweak used by hactool.
 2. NCA3 uses physical sector numbers 0–5. NCA2 uses sector 0 for each of its four filesystem-header sectors; the implementation retries those four sectors using that layout.
-3. The AES primitive is not yet wired to an Android/native provider, so raw NCA decryption is not yet available in the app. The current native test uses a reversible test cipher to validate XTS sector/tweak plumbing; it is not a cryptographic known-answer test.
-4. Next: integrate a vetted AES-128 ECB provider and verify against known-good NCA fixtures before enabling header decryption in the Android UI.
-5. Parse section filesystem headers and CNMT only after their encryption/authentication requirements are handled.
+3. Android now supplies AES-128 ECB blocks through `Cipher.getInstance("AES/ECB/NoPadding")`; the native XTS code composes the block operations and the NCA picker can inspect a standalone `.nca` file when both key files are selected.
+4. The current native test still uses a reversible mock cipher, not an AES known-answer test or a known-good retail NCA fixture. Android CI must pass before this integration is considered build-verified; test against independently generated AES-XTS vectors and a user-owned NCA before calling the decryption path validated.
+5. The current feature decrypts and parses only the NCA header. It does not decrypt NCA sections, parse their filesystem contents, extract ExeFS, or launch games. Those stages require separate implementation and tests.
 
 ## Format references
 
