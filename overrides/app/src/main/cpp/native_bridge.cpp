@@ -226,7 +226,32 @@ bool android_aes128_block(void* opaque,
     }
     env->GetByteArrayRegion(result, 0, 16, reinterpret_cast<jbyte*>(output.data()));
     env->DeleteLocalRef(result);
-    return !env->ExceptionCheck();
+    const bool success = !env->ExceptionCheck();
+    if (!success && env->ExceptionCheck()) env->ExceptionClear();
+    return success;
+}
+
+bool android_aes_provider_self_test(AndroidAesContext& context) noexcept {
+    constexpr std::array<std::byte,16> key{
+        std::byte{0x00},std::byte{0x01},std::byte{0x02},std::byte{0x03},
+        std::byte{0x04},std::byte{0x05},std::byte{0x06},std::byte{0x07},
+        std::byte{0x08},std::byte{0x09},std::byte{0x0A},std::byte{0x0B},
+        std::byte{0x0C},std::byte{0x0D},std::byte{0x0E},std::byte{0x0F}};
+    constexpr std::array<std::byte,16> input{
+        std::byte{0x00},std::byte{0x11},std::byte{0x22},std::byte{0x33},
+        std::byte{0x44},std::byte{0x55},std::byte{0x66},std::byte{0x77},
+        std::byte{0x88},std::byte{0x99},std::byte{0xAA},std::byte{0xBB},
+        std::byte{0xCC},std::byte{0xDD},std::byte{0xEE},std::byte{0xFF}};
+    constexpr std::array<std::byte,16> expected{
+        std::byte{0x69},std::byte{0xC4},std::byte{0xE0},std::byte{0xD8},
+        std::byte{0x6A},std::byte{0x7B},std::byte{0x04},std::byte{0x30},
+        std::byte{0xD8},std::byte{0xCD},std::byte{0xB7},std::byte{0x80},
+        std::byte{0x70},std::byte{0xB4},std::byte{0xC5},std::byte{0x5A}};
+    std::array<std::byte,16> encrypted{}, recovered{};
+    const bool encrypted_ok = android_aes128_block(&context,key,input,encrypted,true);
+    const bool decrypted_ok = encrypted_ok &&
+        android_aes128_block(&context,key,encrypted,recovered,false);
+    return decrypted_ok && encrypted == expected && recovered == input;
 }
 }
 
@@ -278,14 +303,18 @@ Java_app_sweatch_android_MainActivity_nativeInspectNca(
             if (key_result != sweatch::loader::NcaCryptoError::None) {
                 message = std::string("Ключ заголовка: ") + sweatch::loader::to_string(key_result);
             } else {
-                const auto method = env->GetMethodID(
-                    env->GetObjectClass(activity), "aes128EcbBlock",
-                    "([B[BZ)[B");
+                jclass activity_class = env->GetObjectClass(activity);
+                const auto method = activity_class == nullptr ? nullptr :
+                    env->GetMethodID(activity_class, "aes128EcbBlock", "([B[BZ)[B");
+                if (activity_class != nullptr) env->DeleteLocalRef(activity_class);
                 if (method == nullptr || env->ExceptionCheck()) {
                     if (env->ExceptionCheck()) env->ExceptionClear();
                     message = "Android AES provider недоступен";
                 } else {
                     AndroidAesContext context{env, activity, method};
+                    if (!android_aes_provider_self_test(context)) {
+                        message = "Android AES provider не прошёл контрольный тест AES-128";
+                    } else {
                     const auto decrypted = sweatch::loader::decrypt_nca_header(
                         std::span<const std::byte>(reinterpret_cast<const std::byte*>(nca_bytes),
                                                    static_cast<std::size_t>(nca_length)),
@@ -309,6 +338,7 @@ Java_app_sweatch_android_MainActivity_nativeInspectNca(
                             message += "Секций: " + std::to_string(section_count) +
                                        ". Дешифрование секций и запуск игры ещё не реализованы.";
                         }
+                    }
                     }
                 }
             }
