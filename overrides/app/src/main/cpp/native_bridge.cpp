@@ -334,9 +334,28 @@ Java_app_sweatch_android_MainActivity_nativeInspectNca(
                             message += "Program ID: " + std::to_string(header.program_id) + "\\n";
                             message += "Размер: " + std::to_string(header.content_size) + " байт\\n";
                             std::size_t section_count = 0;
-                            for (const auto& section : header.sections) if (section.present) ++section_count;
+                            for (std::size_t i=0;i<header.sections.size();++i) {
+                                const auto& section=header.sections[i];
+                                if (!section.present) continue;
+                                ++section_count;
+                                const char* fs_type=section.fs_type==0U ? "RomFS" : "PartitionFS";
+                                const char* encryption="unknown";
+                                switch(section.encryption_type) {
+                                case 0: encryption="Auto"; break;
+                                case 1: encryption="None"; break;
+                                case 2: encryption="AES-XTS"; break;
+                                case 3: encryption="AES-CTR"; break;
+                                case 4: encryption="AES-CTR-Ex"; break;
+                                case 5: encryption="AES-CTR-SkipLayerHash"; break;
+                                case 6: encryption="AES-CTR-Ex-SkipLayerHash"; break;
+                                default: break;
+                                }
+                                message += "Секция " + std::to_string(i) + ": " + fs_type +
+                                    ", hash=" + std::to_string(section.hash_type) +
+                                    ", crypto=" + encryption + "\\n";
+                            }
                             message += "Секций: " + std::to_string(section_count) +
-                                       ". Дешифрование секций и запуск игры ещё не реализованы.";
+                                       ". Расшифровка содержимого секций и запуск игры ещё не реализованы.";
                         }
                     }
                     }
