@@ -7,6 +7,8 @@
 #include "sweatch/loader/nso_image.hpp"
 #include "sweatch/loader/key_file.hpp"
 #include "sweatch/loader/key_store.hpp"
+#include "sweatch/loader/nca_header_crypto.hpp"
+#include "sweatch/loader/nca_header.hpp"
 #include <string_view>
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -181,5 +183,150 @@ Java_app_sweatch_android_MainActivity_nativeValidateKeyFile(
     volatile jbyte* wipe = bytes;
     for (jsize i = 0; i < length; ++i) wipe[i] = 0;
     env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
+    return env->NewStringUTF(message.c_str());
+}
+
+
+namespace {
+struct AndroidAesContext {
+    JNIEnv* env;
+    jobject activity;
+    jmethodID method;
+};
+
+bool android_aes128_block(void* opaque,
+                          std::span<const std::byte, 16> key,
+                          std::span<const std::byte, 16> input,
+                          std::span<std::byte, 16> output,
+                          bool encrypt) noexcept {
+    auto* context = static_cast<AndroidAesContext*>(opaque);
+    JNIEnv* env = context->env;
+    jbyteArray java_key = env->NewByteArray(16);
+    jbyteArray java_input = env->NewByteArray(16);
+    if (java_key == nullptr || java_input == nullptr) {
+        if (java_key) env->DeleteLocalRef(java_key);
+        if (java_input) env->DeleteLocalRef(java_input);
+        return false;
+    }
+    env->SetByteArrayRegion(java_key, 0, 16, reinterpret_cast<const jbyte*>(key.data()));
+    env->SetByteArrayRegion(java_input, 0, 16, reinterpret_cast<const jbyte*>(input.data()));
+    auto result = static_cast<jbyteArray>(env->CallObjectMethod(
+        context->activity, context->method, java_key, java_input,
+        encrypt ? JNI_TRUE : JNI_FALSE));
+    env->DeleteLocalRef(java_key);
+    env->DeleteLocalRef(java_input);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        if (result) env->DeleteLocalRef(result);
+        return false;
+    }
+    if (result == nullptr || env->GetArrayLength(result) != 16) {
+        if (result) env->DeleteLocalRef(result);
+        return false;
+    }
+    env->GetByteArrayRegion(result, 0, 16, reinterpret_cast<jbyte*>(output.data()));
+    env->DeleteLocalRef(result);
+    return !env->ExceptionCheck();
+}
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_app_sweatch_android_MainActivity_nativeInspectNca(
+    JNIEnv* env, jobject activity, jbyteArray nca_input,
+    jbyteArray production_input, jbyteArray title_input) {
+    if (nca_input == nullptr || production_input == nullptr || title_input == nullptr)
+        return env->NewStringUTF("Для проверки NCA нужны файл и оба файла ключей");
+    const jsize nca_length = env->GetArrayLength(nca_input);
+    const jsize production_length = env->GetArrayLength(production_input);
+    const jsize title_length = env->GetArrayLength(title_input);
+    if (nca_length < 0xC00 || production_length <= 0 || title_length <= 0 ||
+        production_length > 1024 * 1024 || title_length > 1024 * 1024)
+        return env->NewStringUTF("NCA должен содержать минимум 0xC00 байт; файлы ключей — до 1 MiB");
+
+    jbyte* nca_bytes = env->GetByteArrayElements(nca_input, nullptr);
+    jbyte* production_bytes = env->GetByteArrayElements(production_input, nullptr);
+    jbyte* title_bytes = env->GetByteArrayElements(title_input, nullptr);
+    if (!nca_bytes || !production_bytes || !title_bytes) {
+        if (nca_bytes) env->ReleaseByteArrayElements(nca_input, nca_bytes, JNI_ABORT);
+        if (production_bytes) env->ReleaseByteArrayElements(production_input, production_bytes, JNI_ABORT);
+        if (title_bytes) env->ReleaseByteArrayElements(title_input, title_bytes, JNI_ABORT);
+        return env->NewStringUTF("Недостаточно памяти для чтения NCA или ключей");
+    }
+
+    sweatch::loader::KeyFileView production{}, title{};
+    sweatch::loader::KeyStore store{};
+    sweatch::loader::NcaHeaderKey header_key{};
+    std::array<std::byte, 0xC00> plaintext{};
+    std::string message;
+    const auto parsed_prod = sweatch::loader::parse_key_file(
+        std::string_view(reinterpret_cast<const char*>(production_bytes), static_cast<std::size_t>(production_length)),
+        sweatch::loader::KeyFileKind::Production, production);
+    const auto parsed_title = sweatch::loader::parse_key_file(
+        std::string_view(reinterpret_cast<const char*>(title_bytes), static_cast<std::size_t>(title_length)),
+        sweatch::loader::KeyFileKind::Title, title);
+
+    if (!parsed_prod) {
+        message = std::string("prod.keys: ") + sweatch::loader::to_string(parsed_prod.error);
+    } else if (!parsed_title) {
+        message = std::string("title.keys: ") + sweatch::loader::to_string(parsed_title.error);
+    } else {
+        const auto merged = sweatch::loader::merge_key_files(production, title, store);
+        if (!merged) {
+            message = std::string("Не удалось объединить ключи: ") + sweatch::loader::to_string(merged.error);
+        } else {
+            const auto key_result = sweatch::loader::load_nca_header_key(store, header_key);
+            if (key_result != sweatch::loader::NcaCryptoError::None) {
+                message = std::string("Ключ заголовка: ") + sweatch::loader::to_string(key_result);
+            } else {
+                const auto method = env->GetMethodID(
+                    env->GetObjectClass(activity), "aes128EcbBlock",
+                    "([B[BZ)[B");
+                if (method == nullptr || env->ExceptionCheck()) {
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                    message = "Android AES provider недоступен";
+                } else {
+                    AndroidAesContext context{env, activity, method};
+                    const auto decrypted = sweatch::loader::decrypt_nca_header(
+                        std::span<const std::byte>(reinterpret_cast<const std::byte*>(nca_bytes),
+                                                   static_cast<std::size_t>(nca_length)),
+                        header_key, android_aes128_block, &context, plaintext);
+                    if (!decrypted) {
+                        message = std::string("NCA header: ") + sweatch::loader::to_string(decrypted.error);
+                    } else {
+                        sweatch::loader::NcaHeaderView header{};
+                        const auto parsed = sweatch::loader::parse_nca_header(
+                            plaintext, static_cast<std::uint64_t>(nca_length), header);
+                        if (!parsed) {
+                            message = std::string("Заголовок расшифрован, но не прошёл проверку: ") +
+                                      sweatch::loader::to_string(parsed.error);
+                        } else {
+                            message = "NCA: заголовок успешно расшифрован и разобран\\n";
+                            message += "Версия: " + std::string(header.magic.data(), 4) + "\\n";
+                            message += "Program ID: " + std::to_string(header.program_id) + "\\n";
+                            message += "Размер: " + std::to_string(header.content_size) + " байт\\n";
+                            std::size_t section_count = 0;
+                            for (const auto& section : header.sections) if (section.present) ++section_count;
+                            message += "Секций: " + std::to_string(section_count) +
+                                       ". Дешифрование секций и запуск игры ещё не реализованы.";
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    sweatch::loader::clear_key_store(store);
+    sweatch::loader::clear_key_file(production);
+    sweatch::loader::clear_key_file(title);
+    header_key.clear();
+    volatile std::byte* wipe_plain = plaintext.data();
+    for (std::size_t i = 0; i < plaintext.size(); ++i) wipe_plain[i] = std::byte{0};
+    volatile jbyte* wipe_prod = production_bytes;
+    volatile jbyte* wipe_title = title_bytes;
+    for (jsize i = 0; i < production_length; ++i) wipe_prod[i] = 0;
+    for (jsize i = 0; i < title_length; ++i) wipe_title[i] = 0;
+    env->ReleaseByteArrayElements(nca_input, nca_bytes, JNI_ABORT);
+    env->ReleaseByteArrayElements(production_input, production_bytes, JNI_ABORT);
+    env->ReleaseByteArrayElements(title_input, title_bytes, JNI_ABORT);
     return env->NewStringUTF(message.c_str());
 }
