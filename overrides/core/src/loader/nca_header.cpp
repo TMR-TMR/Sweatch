@@ -89,6 +89,8 @@ NcaParseResult parse_nca_header(std::span<const std::byte> bytes,
         section.hash_type=hash_type;
         section.encryption_type=encryption_type;
         section.metadata_hash_type=metadata_hash_type;
+        for(std::size_t ctr_byte=0;ctr_byte<section.section_ctr.size();++ctr_byte)
+            section.section_ctr[ctr_byte]=bytes[fs_base+0x140U+ctr_byte];
     }
     out = parsed;
     return {};
