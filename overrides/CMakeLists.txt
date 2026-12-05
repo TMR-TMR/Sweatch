@@ -15,6 +15,7 @@ add_library(sweatch_core STATIC
  core/src/loader/pfs0_archive.cpp
  core/src/loader/nso_image.cpp
  core/src/loader/nca_header.cpp
+ core/src/loader/nca_header_crypto.cpp
  core/src/loader/key_file.cpp
  core/src/loader/key_store.cpp
  core/src/runtime/runtime.cpp
@@ -46,6 +47,9 @@ if(SWEATCH_BUILD_TESTS)
  add_executable(sweatch_nca_tests tests/test_nca.cpp)
  target_link_libraries(sweatch_nca_tests PRIVATE sweatch_core)
  add_test(NAME sweatch_nca_tests COMMAND sweatch_nca_tests)
+ add_executable(sweatch_nca_crypto_tests tests/test_nca_crypto.cpp)
+ target_link_libraries(sweatch_nca_crypto_tests PRIVATE sweatch_core)
+ add_test(NAME sweatch_nca_crypto_tests COMMAND sweatch_nca_crypto_tests)
  add_executable(sweatch_key_file_tests tests/test_key_file.cpp)
  target_link_libraries(sweatch_key_file_tests PRIVATE sweatch_core)
  add_test(NAME sweatch_key_file_tests COMMAND sweatch_key_file_tests)
