@@ -17,6 +17,7 @@ add_library(sweatch_core STATIC
  core/src/loader/nca_header.cpp
  core/src/loader/nca_header_crypto.cpp
  core/src/loader/nca_key_area.cpp
+ core/src/loader/nca_section_crypto.cpp
  core/src/loader/key_file.cpp
  core/src/loader/key_store.cpp
  core/src/runtime/runtime.cpp
