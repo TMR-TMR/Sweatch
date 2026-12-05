@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     external fun nativeInspectNro(data: ByteArray): String
     external fun nativeInspectNsp(data: ByteArray): String
     external fun nativeInspectNso(data: ByteArray): String
+    external fun nativeValidateKeyFile(data: ByteArray, titleFile: Boolean): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -202,12 +203,12 @@ class MainActivity : Activity() {
         p.addView(spacer(18))
         p.addView(label("02  /  PRODUCT KEYS"))
         p.addView(spacer(8))
-        p.addView(selectionCard("prod.keys", prefs.getString("prod_keys_name", "Не выбран") ?: "Не выбран",
+        p.addView(selectionCard("prod.keys", (prefs.getString("prod_keys_name", "Не выбран") ?: "Не выбран") + "\n" + (prefs.getString("prod_keys_status", "Не проверен") ?: "Не проверен"),
             "Выбрать файл  ↗") { chooseKeyFile(44) })
         p.addView(spacer(14))
         p.addView(label("03  /  TITLE KEYS"))
         p.addView(spacer(8))
-        p.addView(selectionCard("title.keys", prefs.getString("title_keys_name", "Не выбран") ?: "Не выбран",
+        p.addView(selectionCard("title.keys", (prefs.getString("title_keys_name", "Не выбран") ?: "Не выбран") + "\n" + (prefs.getString("title_keys_status", "Не проверен") ?: "Не проверен"),
             "Выбрать файл  ↗") { chooseKeyFile(45) })
         p.addView(spacer(14))
         p.addView(text("Файлы остаются на устройстве. Сейчас приложение сохраняет доступ к ним, но ещё не использует ключи для расшифровки NCA.", 12f, 0xFF9EADC2.toInt()))
@@ -395,6 +396,37 @@ class MainActivity : Activity() {
         startActivityForResult(intent, code)
     }
 
+    private fun readKeyFile(uri: Uri): ByteArray {
+        val buffer = ByteArray(1024 * 1024 + 1)
+        var total = 0
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                while (total < buffer.size) {
+                    val count = input.read(buffer, total, buffer.size - total)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    total += count
+                }
+            } ?: throw IllegalStateException("Не удалось открыть файл ключей")
+            if (total > 1024 * 1024) {
+                throw IllegalArgumentException("Файл ключей превышает лимит 1 MiB")
+            }
+            if (total == 0) throw IllegalArgumentException("Файл ключей пуст")
+            return buffer.copyOf(total)
+        } finally {
+            buffer.fill(0)
+        }
+    }
+
+    private fun validateKeyFile(uri: Uri, titleFile: Boolean): String {
+        val bytes = readKeyFile(uri)
+        return try {
+            nativeValidateKeyFile(bytes, titleFile)
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
     private fun displayName(uri: Uri): String {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
@@ -414,8 +446,18 @@ class MainActivity : Activity() {
             val read = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
             contentResolver.takePersistableUriPermission(uri, read)
             when (requestCode) {
-                44 -> prefs.edit().putString("prod_keys_uri", uri.toString()).putString("prod_keys_name", displayName(uri)).apply()
-                45 -> prefs.edit().putString("title_keys_uri", uri.toString()).putString("title_keys_name", displayName(uri)).apply()
+                44 -> {
+                    val report = validateKeyFile(uri, false)
+                    prefs.edit().putString("prod_keys_uri", uri.toString())
+                        .putString("prod_keys_name", displayName(uri))
+                        .putString("prod_keys_status", report).apply()
+                }
+                45 -> {
+                    val report = validateKeyFile(uri, true)
+                    prefs.edit().putString("title_keys_uri", uri.toString())
+                        .putString("title_keys_name", displayName(uri))
+                        .putString("title_keys_status", report).apply()
+                }
                 46 -> {
                     prefs.edit().putString("games_folder_uri", uri.toString()).putString("games_folder_name", displayName(uri)).apply()
                     scanGames()
