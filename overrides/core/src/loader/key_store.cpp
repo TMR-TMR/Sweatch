@@ -39,13 +39,16 @@ KeyStoreMergeResult merge_key_files(const KeyFileView& production,
     clear_key_store(output);
     if (production.kind != KeyFileKind::Production ||
         title.kind != KeyFileKind::Title) {
-        return {KeyStoreError::AllocationFailure, production.entries.size(),
+        return {KeyStoreError::InvalidInput, production.entries.size(),
                 title.entries.size(), 0};
     }
 
     try {
         const auto append = [&output](const KeyFileView& input) -> KeyStoreError {
             for (const auto& entry : input.entries) {
+                if ((entry.value_size != 16U && entry.value_size != 32U) || entry.name.empty()) {
+                    return KeyStoreError::InvalidInput;
+                }
                 const auto* existing = find_key(output, entry.name);
                 if (existing != nullptr) {
                     if (!same_value(*existing, entry)) {
@@ -82,6 +85,7 @@ const char* to_string(KeyStoreError error) noexcept {
     case KeyStoreError::ConflictingDuplicate: return "conflicting duplicate key name";
     case KeyStoreError::TooManyEntries: return "key store contains too many entries";
     case KeyStoreError::AllocationFailure: return "not enough memory to merge key files";
+    case KeyStoreError::InvalidInput: return "invalid key-file view";
     }
     return "unknown key store error";
 }
