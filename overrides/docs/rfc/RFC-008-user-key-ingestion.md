@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented as a native parsing primitive. Not yet connected to NCA cryptography or the Android SAF key-file flow.
+Implemented through the Android SAF picker and native parser bridge. NCA cryptography is not implemented.
 
 ## Scope
 
@@ -25,12 +25,14 @@ Sweatch accepts user-selected `prod.keys` and `title.keys` files. This RFC defin
 - Keep keys in memory only as long as needed; call `clear_key_file` when releasing a key set.
 - The parser's clear routine overwrites its owned value buffers before clearing the vector. This is best-effort hygiene, not a guarantee against compiler copies, allocator remnants, paging, crash dumps, or process snapshots.
 - A syntactically valid key is not proof that it is the correct key.
-- Android integration must use the persisted user-granted Storage Access Framework URI and must not silently search arbitrary storage locations.
+- Android integration uses only the persisted user-granted Storage Access Framework URI and does not search arbitrary storage locations.
+- The Android bridge enforces the same 1 MiB bound, reports only parse status and entry count, clears the temporary Kotlin byte arrays, clears parsed native entries, and overwrites the JNI byte buffer before releasing it. These measures reduce exposure but do not guarantee removal of all runtime copies.
+- Android preferences store the selected document URI and a non-secret validation summary; key values are not persisted by Sweatch.
 
 ## Next steps
 
-1. Read the selected SAF documents into bounded buffers without logging contents.
-2. Merge production and title key sets with explicit duplicate/conflict handling.
+1. Merge production and title key sets in a bounded in-memory key store with explicit duplicate/conflict handling and lifetime rules.
+2. Verify the exact NCA header encryption mode and key derivation against authoritative format documentation and known-good test vectors.
 3. Add a vetted AES-XTS implementation behind a narrow interface and test it against published test vectors.
 4. Decrypt the 0xC00-byte NCA header, then pass only the plaintext header to `parse_nca_header`.
 5. Parse section filesystem headers and CNMT only after their encryption/authentication requirements are handled.
