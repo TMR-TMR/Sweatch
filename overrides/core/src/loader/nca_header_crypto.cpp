@@ -36,7 +36,11 @@ bool transform_sector(std::span<const std::byte, kSectorSize> input,
         iv[8U + i] = std::byte((sector_number >> ((7U - i) * 8U)) & 0xFFU);
     }
     std::array<std::byte, 16> tweak{};
-    if (!aes(context, tweak_key, iv, tweak, true)) return false;
+    if (!aes(context, tweak_key, iv, tweak, true)) {
+        wipe(iv);
+        wipe(tweak);
+        return false;
+    }
 
     std::array<std::byte, 16> mixed{};
     std::array<std::byte, 16> block{};
@@ -121,13 +125,11 @@ NcaCryptoResult decrypt_nca_header(std::span<const std::byte> encrypted,
         }
         return {};
     }
+    const bool nca_prefix = plaintext[0x200] == std::byte{'N'} &&
+                            plaintext[0x201] == std::byte{'C'} &&
+                            plaintext[0x202] == std::byte{'A'};
     wipe(plaintext.first(kHeaderAreaSize));
-    if (plaintext[0x200] == std::byte{'N'} &&
-        plaintext[0x201] == std::byte{'C'} &&
-        plaintext[0x202] == std::byte{'A'}) {
-        return {NcaCryptoError::UnsupportedNcaVersion};
-    }
-    return {NcaCryptoError::InvalidMagic};
+    return {nca_prefix ? NcaCryptoError::UnsupportedNcaVersion : NcaCryptoError::InvalidMagic};
 }
 
 const char* to_string(NcaCryptoError error) noexcept {
