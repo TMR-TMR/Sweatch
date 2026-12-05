@@ -42,7 +42,7 @@ class MainActivity : Activity() {
     external fun nativeInspectNro(data: ByteArray): String
     external fun nativeInspectNsp(data: ByteArray): String
     external fun nativeInspectNso(data: ByteArray): String
-    external fun nativeInspectNca(data: ByteArray, prodKeys: ByteArray, titleKeys: ByteArray): String
+    external fun nativeInspectNca(header: ByteArray, fileSize: Long, prodKeys: ByteArray, titleKeys: ByteArray): String
     external fun nativeValidateKeyFile(data: ByteArray, titleFile: Boolean): String
     external fun nativeValidateKeySet(prodData: ByteArray, titleData: ByteArray): String
 
@@ -549,8 +549,56 @@ class MainActivity : Activity() {
         } catch (_: Exception) { }
     }
 
+    private fun documentSize(uri: Uri): Long {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (column >= 0 && !cursor.isNull(column)) {
+                    val size = cursor.getLong(column)
+                    if (size > 0L) return size
+                }
+            }
+        }
+        val descriptorSize = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+        if (descriptorSize > 0L) return descriptorSize
+        throw IllegalStateException("Провайдер документов не сообщил размер NCA")
+    }
+
+    private fun readNcaHeader(uri: Uri): ByteArray {
+        val header = ByteArray(0xC00)
+        contentResolver.openInputStream(uri)?.use { input ->
+            var offset = 0
+            while (offset < header.size) {
+                val count = input.read(header, offset, header.size - offset)
+                if (count < 0) break
+                if (count > 0) offset += count
+            }
+            if (offset != header.size) throw IllegalArgumentException("NCA обрезан: заголовок меньше 0xC00 байт")
+        } ?: throw IllegalStateException("Не удалось открыть NCA")
+        return header
+    }
+
     private fun inspectGame(game: GameEntry) {
         try {
+            if (game.extension == "nca") {
+                val fileSize = documentSize(game.uri)
+                val header = readNcaHeader(game.uri)
+                try {
+                    val prodUri = prefs.getString("prod_keys_uri", null)?.let(Uri::parse)
+                        ?: throw IllegalStateException("Сначала выбери prod.keys")
+                    val titleUri = prefs.getString("title_keys_uri", null)?.let(Uri::parse)
+                        ?: throw IllegalStateException("Сначала выбери title.keys")
+                    val prod = readKeyFile(prodUri)
+                    try {
+                        val title = readKeyFile(titleUri)
+                        try { statusDialog(nativeInspectNca(header, fileSize, prod, title)) }
+                        finally { title.fill(0) }
+                    } finally { prod.fill(0) }
+                } finally {
+                    header.fill(0)
+                }
+                return
+            }
             val bytes = contentResolver.openInputStream(game.uri)?.use { input ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(64 * 1024)
@@ -567,18 +615,6 @@ class MainActivity : Activity() {
             val result = when (game.extension) {
                 "nsp" -> nativeInspectNsp(bytes)
                 "nso" -> nativeInspectNso(bytes)
-                "nca" -> {
-                    val prodUri = prefs.getString("prod_keys_uri", null)?.let(Uri::parse)
-                        ?: throw IllegalStateException("Сначала выбери prod.keys")
-                    val titleUri = prefs.getString("title_keys_uri", null)?.let(Uri::parse)
-                        ?: throw IllegalStateException("Сначала выбери title.keys")
-                    val prod = readKeyFile(prodUri)
-                    try {
-                        val title = readKeyFile(titleUri)
-                        try { nativeInspectNca(bytes, prod, title) }
-                        finally { title.fill(0) }
-                    } finally { prod.fill(0) }
-                }
                 else -> nativeInspectNro(bytes)
             }
             statusDialog(result)
