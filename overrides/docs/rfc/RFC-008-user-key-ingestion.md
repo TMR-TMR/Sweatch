@@ -42,7 +42,7 @@ Sweatch accepts user-selected `prod.keys` and `title.keys` files. This RFC defin
 2. NCA3 uses physical sector numbers 0–5. NCA2 uses sector 0 for each of its four filesystem-header sectors; the implementation retries those four sectors using that layout.
 3. Android now supplies AES-128 ECB blocks through `Cipher.getInstance("AES/ECB/NoPadding")`; the native XTS code composes the block operations and the NCA picker can inspect a standalone `.nca` file when both key files are selected.
 4. The native suite retains a reversible mock-cipher plumbing test and adds an optional OpenSSL reference test. When OpenSSL Crypto is available, the reference test independently encrypts NCA2/NCA3 sector fixtures with AES-128-XTS and checks that Sweatch decrypts the exact original 0xC00 header. Android performs a FIPS-197 AES-128 ECB known-answer self-test before attempting an NCA header operation. These tests validate the primitive and XTS transform, but do not replace testing against a real user-owned NCA.
-5. The current feature decrypts and parses only the NCA header. It does not decrypt NCA sections, parse their filesystem contents, extract ExeFS, or launch games. Those stages require separate implementation and tests.
+5. The current feature decrypts and parses the 0xC00-byte NCA header, including the four section range entries and the FS-header type bytes (filesystem, hash, and encryption modes) for present sections. It does not yet verify the FS-header SHA-256 digests, decrypt NCA section payloads, parse their filesystem contents, extract ExeFS, or launch games. Those stages require separate implementation and tests.
 
 ## Format references
 
