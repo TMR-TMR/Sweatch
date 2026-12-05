@@ -1,4 +1,5 @@
 #include "sweatch/loader/nca_header_crypto.hpp"
+#include "sweatch/loader/nca_key_area.hpp"
 #include <openssl/evp.h>
 #include <array>
 #include <cassert>
@@ -66,6 +67,30 @@ bool xts_sector(std::span<const std::byte,512> input,
                     reinterpret_cast<unsigned char*>(output.data())+written,&final_written))==1;
     EVP_CIPHER_CTX_free(ctx);
     return ok && written+final_written==512;
+}
+
+void test_key_area() {
+    KeyStore store{};
+    KeyEntry entry{};
+    entry.name="nca_key_area_key_ocean_03";
+    entry.value_size=16U;
+    for(std::size_t i=0;i<16U;++i) entry.value[i]=std::byte(0x31U+i);
+    store.entries.push_back(entry);
+    NcaHeaderView header{};
+    header.key_area_key_index=1U;
+    header.key_generation_old=0U;
+    header.key_generation=4U;
+    std::array<std::byte,0x40> plain{}, encrypted{};
+    for(std::size_t i=0;i<plain.size();++i) plain[i]=std::byte((i*13U+7U)&0xFFU);
+    for(std::size_t offset=0;offset<plain.size();offset+=16U) {
+        const auto in=std::span<const std::byte,16>(plain.data()+offset,16U);
+        auto out=std::span<std::byte,16>(encrypted.data()+offset,16U);
+        assert(aes_ecb(nullptr,std::span<const std::byte,16>(entry.value.data(),16U),in,out,true));
+    }
+    NcaContentKeyArea result{};
+    assert(decrypt_nca_key_area(store,header,encrypted,aes_ecb,nullptr,result)==NcaKeyAreaError::None);
+    assert(result.keys==plain);
+    clear_key_store(store);
 }
 
 void test_layout(char version, bool nca2) {
