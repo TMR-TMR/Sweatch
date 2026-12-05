@@ -9,6 +9,7 @@
 #include "sweatch/loader/key_store.hpp"
 #include "sweatch/loader/nca_header_crypto.hpp"
 #include "sweatch/loader/nca_header.hpp"
+#include "sweatch/loader/nca_key_area.hpp"
 #include <string_view>
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -282,6 +283,7 @@ Java_app_sweatch_android_MainActivity_nativeInspectNca(
     sweatch::loader::KeyStore store{};
     sweatch::loader::NcaHeaderKey header_key{};
     std::array<std::byte, 0xC00> plaintext{};
+    sweatch::loader::NcaContentKeyArea content_keys{};
     std::string message;
     const auto parsed_prod = sweatch::loader::parse_key_file(
         std::string_view(reinterpret_cast<const char*>(production_bytes), static_cast<std::size_t>(production_length)),
@@ -354,8 +356,24 @@ Java_app_sweatch_android_MainActivity_nativeInspectNca(
                                     ", hash=" + std::to_string(section.hash_type) +
                                     ", crypto=" + encryption + "\\n";
                             }
-                            message += "Секций: " + std::to_string(section_count) +
-                                       ". Расшифровка содержимого секций и запуск игры ещё не реализованы.";
+                            message += "Секций: " + std::to_string(section_count) + "\\n";
+                            bool has_rights_id=false;
+                            for (const auto value : header.rights_id)
+                                if (value != std::byte{0}) has_rights_id=true;
+                            if (has_rights_id) {
+                                message += "Rights ID: требуется внешний title key.\\n";
+                            } else {
+                                const auto encrypted_area=std::span<const std::byte,0x40>(
+                                    plaintext.data()+0x300U,0x40U);
+                                const auto area_result=sweatch::loader::decrypt_nca_key_area(
+                                    store,header,encrypted_area,android_aes128_block,&context,content_keys);
+                                if (area_result==sweatch::loader::NcaKeyAreaError::None)
+                                    message += "Key area: расшифрована (4 ключа).\\n";
+                                else
+                                    message += std::string("Key area: ") +
+                                        sweatch::loader::to_string(area_result) + "\\n";
+                            }
+                            message += "Расшифровка содержимого секций и запуск игры ещё не реализованы.";
                         }
                     }
                     }
