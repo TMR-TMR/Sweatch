@@ -1,4 +1,5 @@
 #include "sweatch/loader/nca_header_crypto.hpp"
+#include "sweatch/loader/nca_key_area.hpp"
 #include <array>
 #include <cassert>
 #include <cstddef>
@@ -78,6 +79,33 @@ int main() {
     std::array<std::byte,0xBFF> too_small{};
     assert(decrypt_nca_header(too_small,key,xor_block,nullptr,recovered).error==NcaCryptoError::InputTooSmall);
     assert(decrypt_nca_header(encrypted,key,nullptr,nullptr,recovered).error==NcaCryptoError::InvalidCipher);
+
+    KeyEntry area_key_entry{};
+    area_key_entry.name="nca_key_area_key_application_0f";
+    area_key_entry.value_size=16U;
+    for(std::size_t i=0;i<16U;++i) area_key_entry.value[i]=std::byte(0xA0U+i);
+    store.entries.push_back(area_key_entry);
+    NcaHeaderView header{};
+    header.key_generation_old=2U;
+    header.key_generation=0x10U; // max(2, 0x10) - 1 => revision 0x0f
+    header.key_area_key_index=0U;
+    std::array<std::byte,0x40> key_area_plain{}, key_area_encrypted{};
+    for(std::size_t i=0;i<key_area_plain.size();++i)
+        key_area_plain[i]=std::byte((i*5U+1U)&0xFFU);
+    for(std::size_t off=0;off<key_area_plain.size();off+=16U) {
+        const auto in=std::span<const std::byte,16>(key_area_plain.data()+off,16U);
+        auto out=std::span<std::byte,16>(key_area_encrypted.data()+off,16U);
+        xor_block(nullptr,std::span<const std::byte,16>(area_key_entry.value.data(),16U),in,out,false);
+    }
+    NcaContentKeyArea content_keys{};
+    assert(decrypt_nca_key_area(store,header,key_area_encrypted,xor_block,nullptr,content_keys)==NcaKeyAreaError::None);
+    assert(content_keys.keys==key_area_plain);
+    auto rights_header=header;
+    rights_header.rights_id[0]=std::byte{1};
+    assert(decrypt_nca_key_area(store,rights_header,key_area_encrypted,xor_block,nullptr,content_keys)==NcaKeyAreaError::ExternalTitleKeyRequired);
+    auto bad_index=header;
+    bad_index.key_area_key_index=3U;
+    assert(decrypt_nca_key_area(store,bad_index,key_area_encrypted,xor_block,nullptr,content_keys)==NcaKeyAreaError::InvalidKeyAreaIndex);
 
     clear_key_store(store);
     clear_key_file(production);
