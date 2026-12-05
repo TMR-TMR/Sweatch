@@ -119,6 +119,8 @@ Java_app_sweatch_android_MainActivity_nativeValidateKeyFile(
     }
 
     sweatch::loader::clear_key_file(keys);
+    volatile jbyte* wipe = bytes;
+    for (jsize i = 0; i < length; ++i) wipe[i] = 0;
     env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
     return env->NewStringUTF(message.c_str());
 }
