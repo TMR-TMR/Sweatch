@@ -38,9 +38,16 @@ Sweatch accepts user-selected `prod.keys` and `title.keys` files. This RFC defin
 
 ## Next steps
 
-1. Verify2. Verify the exact NCA header encryption mode and key derivation against authoritative format documentation and known-good test vectors.
-3. Add a vetted AES-XTS implementation behind a narrow interface and test it against published test vectors.
-4. Decrypt the 0xC00-byte NCA header, then pass only the plaintext header to `parse_nca_header`.
+1. The NCA header transform now has a narrow injected AES-128-ECB block-provider interface. It reads the 32-byte `nca_header_key` entry from the merged key store and implements six 0x200-byte XTS sectors, including the big-endian sector-number tweak used by hactool.
+2. NCA3 uses physical sector numbers 0–5. NCA2 uses sector 0 for each of its four filesystem-header sectors; the implementation retries those four sectors using that layout.
+3. The AES primitive is not yet wired to an Android/native provider, so raw NCA decryption is not yet available in the app. The current native test uses a reversible test cipher to validate XTS sector/tweak plumbing; it is not a cryptographic known-answer test.
+4. Next: integrate a vetted AES-128 ECB provider and verify against known-good NCA fixtures before enabling header decryption in the Android UI.
 5. Parse section filesystem headers and CNMT only after their encryption/authentication requirements are handled.
+
+## Format references
+
+- [Switchbrew NCA format](https://switchbrew.org/wiki/NCA): the encrypted header occupies 0xC00 bytes and uses AES-XTS with 0x200-byte sectors.
+- [hactool nca.c](https://github.com/SciresM/hactool/blob/master/nca.c) and [hactool aes.c](https://github.com/SciresM/hactool/blob/master/aes.c): reference implementation for NCA2/NCA3 header-sector handling and Nintendo's sector tweak encoding.
+- [nstool SWITCH_KEYS.md](https://github.com/jakcron/nstool/blob/development-tip/SWITCH_KEYS.md): documents `nca_header_key` as a 32-byte AES-128-XTS key-data value.
 
 The parser deliberately does not pretend that key-file parsing performs any decryption.
