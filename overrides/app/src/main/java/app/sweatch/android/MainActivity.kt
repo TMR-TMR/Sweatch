@@ -212,7 +212,20 @@ class MainActivity : Activity() {
         p.addView(selectionCard("title.keys", (prefs.getString("title_keys_name", "Не выбран") ?: "Не выбран") + "\n" + (prefs.getString("title_keys_status", "Не проверен") ?: "Не проверен"),
             "Выбрать файл  ↗") { chooseKeyFile(45) })
         p.addView(spacer(14))
-        p.addView(text("Файлы остаются на устройстве. Сейчас приложение сохраняет доступ к ним, но ещё не использует ключи для расшифровки NCA.", 12f, 0xFF9EADC2.toInt()))
+        val keyStoreStatus = prefs.getString("key_store_status", null)
+        if (keyStoreStatus != null) {
+            p.addView(selectionCard("Проверка набора ключей", keyStoreStatus, "Повторить проверку  ↻") {
+                try {
+                    val result = validateSelectedKeySet() ?: "Выбери оба файла ключей"
+                    prefs.edit().putString("key_store_status", result).apply()
+                    showScreen("setup", false)
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Не удалось проверить набор: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            })
+            p.addView(spacer(14))
+        }
+        p.addView(text("Файлы остаются на устройстве. При выборе обоих файлов Sweatch объединяет записи только на время проверки в памяти. NCA пока не расшифровывается.", 12f, 0xFF9EADC2.toInt()))
         p.addView(spacer(24))
         p.addView(button("Далее  →", true) { showScreen("profile") })
         p.addView(spacer(10))
