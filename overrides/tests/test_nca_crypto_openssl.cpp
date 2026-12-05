@@ -162,6 +162,8 @@ void test_layout(char version, bool nca2) {
 }
 
 int main() {
+    test_key_area();
+    test_section_ctr();
     test_layout('3',false);
     test_layout('2',true);
     return 0;
