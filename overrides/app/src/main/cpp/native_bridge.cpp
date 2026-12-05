@@ -6,6 +6,7 @@
 #include "sweatch/loader/pfs0_archive.hpp"
 #include "sweatch/loader/nso_image.hpp"
 #include "sweatch/loader/key_file.hpp"
+#include "sweatch/loader/key_store.hpp"
 #include <string_view>
 
 extern "C" JNIEXPORT jstring JNICALL
