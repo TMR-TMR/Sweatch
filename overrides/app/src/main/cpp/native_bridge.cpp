@@ -5,6 +5,8 @@
 #include "sweatch/loader/nro_image.hpp"
 #include "sweatch/loader/pfs0_archive.hpp"
 #include "sweatch/loader/nso_image.hpp"
+#include "sweatch/loader/key_file.hpp"
+#include <string_view>
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_app_sweatch_android_MainActivity_nativeInspectNro(JNIEnv* env, jobject, jbyteArray input) {
@@ -82,6 +84,41 @@ Java_app_sweatch_android_MainActivity_nativeInspectNso(JNIEnv* env, jobject, jby
         message += "BSS: " + std::to_string(image.bss_size) + " байт\\n";
         message += "Декомпрессия, релокации и запуск ещё не реализованы.";
     }
+    env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
+    return env->NewStringUTF(message.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_app_sweatch_android_MainActivity_nativeValidateKeyFile(
+    JNIEnv* env, jobject, jbyteArray input, jboolean title_file) {
+    if (input == nullptr) return env->NewStringUTF("Файл не выбран");
+    const jsize length = env->GetArrayLength(input);
+    if (length <= 0) return env->NewStringUTF("Файл пуст");
+    if (length > 1024 * 1024) return env->NewStringUTF("Файл ключей превышает лимит 1 MiB");
+
+    jbyte* bytes = env->GetByteArrayElements(input, nullptr);
+    if (bytes == nullptr) return env->NewStringUTF("Недостаточно памяти для чтения файла");
+
+    sweatch::loader::KeyFileView keys{};
+    const auto kind = title_file == JNI_TRUE
+        ? sweatch::loader::KeyFileKind::Title
+        : sweatch::loader::KeyFileKind::Production;
+    const auto parsed = sweatch::loader::parse_key_file(
+        std::string_view(reinterpret_cast<const char*>(bytes), static_cast<std::size_t>(length)),
+        kind, keys);
+
+    std::string message;
+    if (!parsed) {
+        message = std::string("Формат файла не прошёл проверку: ") +
+                  sweatch::loader::to_string(parsed.error);
+        if (parsed.line != 0U) message += " (строка " + std::to_string(parsed.line) + ")";
+    } else {
+        message = "Формат файла корректен. Записей: " +
+                  std::to_string(keys.entries.size()) +
+                  ". Криптографическая проверка не выполнялась.";
+    }
+
+    sweatch::loader::clear_key_file(keys);
     env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
     return env->NewStringUTF(message.c_str());
 }
