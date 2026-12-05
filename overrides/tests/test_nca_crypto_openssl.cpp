@@ -2,6 +2,7 @@
 #include "sweatch/loader/nca_key_area.hpp"
 #include "sweatch/loader/nca_section_crypto.hpp"
 #include <openssl/evp.h>
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
