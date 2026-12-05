@@ -436,7 +436,7 @@ class MainActivity : Activity() {
         val prodUri = prefs.getString("prod_keys_uri", null)?.let(Uri::parse) ?: return null
         val titleUri = prefs.getString("title_keys_uri", null)?.let(Uri::parse) ?: return null
         val prod = readKeyFile(prodUri)
-        try {
+        return try {
             val title = readKeyFile(titleUri)
             try {
                 nativeValidateKeySet(prod, title)
