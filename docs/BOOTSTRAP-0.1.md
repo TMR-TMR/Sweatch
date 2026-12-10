@@ -7,18 +7,20 @@ Produce an installable ARM64 Android APK that can inspect the host GPU/Vulkan st
 ## Work packages
 
 ### B0 — repository/build hygiene
-- Stop treating the v0.1.0 source archive plus `overrides/` as the long-term source-of-truth.
-- Move the effective source tree into normal repository paths in a controlled migration.
-- Keep CI, native tests and Android build green during migration.
-- Do not delete the archive or historical release artifacts until the new source tree builds reproducibly.
+- [x] Move active C++/Kotlin sources, CMake project, tests, Gradle configuration, Android manifest/resources and runtime headers/sources into conventional repository-root paths.
+- [x] Remove CI dependence on extracting the v0.1.0 source archive and overlaying a second source tree.
+- [x] Keep CI, native tests and Android build green during migration.
+- [x] Retain the old archive only as an immutable historical release asset; it is not part of the build.
+- [ ] Add a Gradle wrapper or document the supported Gradle installation path for local builds.
+- [ ] Review and consolidate duplicated or unused Android bridge files after confirming references.
 
 ### B1 — Android host diagnostics
-- Probe ABI, Android API level, device/model, CPU feature summary and available memory.
-- Use Android NDK Vulkan headers/loader to enumerate Vulkan instance extensions and physical devices.
-- Record device name, vendor/device IDs, Vulkan API/driver version, device type, queue families and relevant extensions.
-- Mark CPU/software Vulkan implementations clearly; never infer hardware acceleration from a device name alone.
-- Probe KGSL paths and access as diagnostic facts only; failure is expected on some unrooted/SELinux configurations.
-- Do not request root or modify system files.
+- [x] Use Android NDK Vulkan headers/loader to enumerate Vulkan instance extensions and physical devices.
+- [x] Record device name, vendor/device IDs, Vulkan API/driver version, device type, queue families and selected relevant extensions.
+- [x] Mark CPU/software Vulkan implementations clearly; never infer hardware acceleration from a device name alone.
+- [ ] Add Android device/ABI/API/CPU feature and memory diagnostics.
+- [ ] Probe KGSL paths and access as diagnostic facts only; failure is expected on some unrooted/SELinux configurations.
+- [ ] Validate the output on OPPO Find X9 Ultra / Adreno 840.
 
 ### B2 — Runtime manager
 - Install a minimal Arch ARM64 rootfs under app-private storage.

@@ -8,7 +8,7 @@ Android remains the host OS. Sweatch provides a native Android backend and an op
 ## ADR-002 — Android Vulkan is the baseline
 **Status:** Accepted
 
-Use the Android NDK Vulkan loader for the first hardware-acceleration path. Do not assume that a Linux process inside PRoot can use Android Vulkan. Linux Vulkan support is a separate experiment and must pass a real-device probe.
+Use the Android NDK Vulkan loader for the first hardware-acceleration path. Do not assume that a Linux process inside PRoot can use Android Vulkan. Linux GPU support is a separate experiment and must pass a real-device probe.
 
 ## ADR-003 — Android Switch backend first; Linux backend experimental
 **Status:** Accepted
@@ -18,4 +18,4 @@ Prefer an existing Android ARM64 Switch emulator backend for the first actual ga
 ## ADR-004 — Preserve history; migrate source incrementally
 **Status:** Accepted
 
-The repository currently builds by extracting a v0.1.0 source archive and overlaying `overrides/`. Migrate effective source files into conventional repository paths and update CI in small tested steps. Historical releases and source archives remain immutable. Obsolete implementation code may be removed from the active build after replacement, but Git history is retained.
+The active project now lives in conventional repository-root paths. Android, native CI and release workflows build from that tree directly. The v0.1.0 source archive remains only as a historical release asset and is not used by current build workflows. Git history is retained; the archive has not been deleted.
