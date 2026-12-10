@@ -10,22 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract prepared source tree and apply tracked overrides
+      - name: Prepare release version
         run: |
-          mkdir -p project
-          tar -xzf releases/Sweatch-v0.1.0-source.tar.gz -C project
-          cp -a overrides/. project/
-          sed -i 's/versionCode = 2/versionCode = 5/; s/0\.1\.0/0.5.0/g; s/0\.2\.0/0.5.0/g; s/0\.3\.0/0.5.0/g' project/app/build.gradle.kts project/app/src/main/java/app/sweatch/android/MainActivity.kt project/app/src/main/cpp/native_bridge.cpp project/core/src/runtime/runtime.cpp project/CMakeLists.txt
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+          sed -i 's/versionCode = 4/versionCode = 5/; s/versionName = "0.4.0"/versionName = "0.5.0"/' app/build.gradle.kts
+          sed -i 's/0.4.0/0.5.0/g' core/src/runtime/runtime.cpp CMakeLists.txt
       - name: Validate native core before publishing
-        working-directory: project
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Locate Android SDK tools
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
@@ -39,26 +36,37 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build Android ARM64 APK
-        working-directory: project
+      - name: Build Android ARM64 debug APK
         run: gradle :app:assembleDebug --no-daemon
       - name: Package source, APK and checksums
         run: |
-          tar --exclude='./build' --exclude='./app/build' --exclude='./.gradle' --exclude='./.git' -czf Sweatch-v0.5.0-source.tar.gz -C project .
-          cp project/app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.5.0-android-arm64.apk
-          sha256sum Sweatch-v0.5.0-android-arm64.apk Sweatch-v0.5.0-source.tar.gz > Sweatch-v0.5.0-SHA256SUMS.txt
+          tar --exclude='./build' --exclude='./app/build' --exclude='./.gradle' --exclude='./.git' --exclude='./releases/Sweatch-v0.1.0-source.tar.gz' -czf Sweatch-v0.5.0-source.tar.gz .
+          cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.5.0-android-arm64-debug.apk
+          sha256sum Sweatch-v0.5.0-android-arm64-debug.apk Sweatch-v0.5.0-source.tar.gz > Sweatch-v0.5.0-SHA256SUMS.txt
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.5.0
-          name: Sweatch v0.5.0 — NSP key ingestion preview
+          name: Sweatch v0.5.0 — Hybrid runtime bootstrap preview
           prerelease: true
           generate_release_notes: true
           body: |
-            Experimental Android ARM64 preview. Adds bounded PFS0/NSP and NCA header inspection, plus parsing and validation of user-supplied prod.keys/title.keys text files.
-            This release does NOT decrypt NCA files or launch NSP content. Key-file parsing only validates and stores user-provided key entries in memory; AES-XTS/header decryption, CNMT resolution, ExeFS extraction, NSO decompression/relocations, guest process bootstrap, Horizon OS services, GPU, audio and HID are not implemented. No Nintendo firmware or keys are included.
-            APK is debug-signed and requires device testing.
+            Experimental Android ARM64 preview of the hybrid Sweatch architecture.
+
+            Included:
+            - Android-native app shell and native ARM64 core scaffold.
+            - Android Vulkan capability probe: physical-device enumeration, device type, vendor/device IDs, API/driver versions, queue capabilities and selected extensions.
+            - Existing NSP/PFS0, NRO, NSO, NCA-header and user key-file inspection/parsing components.
+
+            Important limitations:
+            - This is a debug-signed preview APK, not a production-signed release.
+            - The APK has not yet been validated on a physical OPPO Find X9 Ultra / Adreno 840 device.
+            - Vulkan diagnostics report what Android's system Vulkan loader exposes; no Turnip or Linux GPU passthrough is claimed.
+            - The minimal Arch ARM64 userspace/runtime manager is not yet implemented.
+            - This build is not a functional Nintendo Switch game emulator. It does not boot games, decrypt or execute NSP/NCA content, or include Nintendo firmware, keys or game images.
+
+            Install only for development/testing. Import only content and keys you are legally entitled to use.
           files: |
-            Sweatch-v0.5.0-android-arm64.apk
+            Sweatch-v0.5.0-android-arm64-debug.apk
             Sweatch-v0.5.0-source.tar.gz
             Sweatch-v0.5.0-SHA256SUMS.txt

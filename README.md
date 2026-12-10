@@ -1,32 +1,30 @@
 # Sweatch
 
-**Experimental Android ARM64 virtual-console research project targeting the first-generation Nintendo Switch (Tegra X1 family).**
+**Hybrid Android + Linux ARM64 runtime for Nintendo Switch emulation research.**
 
-> v0.4.0 release candidate: NRO inspection prototype, not a playable Switch emulator.
+Sweatch is an Android-first application with a native Android execution path and a minimal Arch Linux ARM64 userspace for compatible Linux tools and experimental emulator backends.
 
-## v0.4.0 prototype
-- Choose a user-supplied NRO file with Android's document picker.
-- Validate the NRO0 header and bounded text/rodata/data segments in native C++.
-- Display segment sizes and BSS size.
-- Select Liquid Glass (default), Material or Sweatch Classic UI. The selected theme persists.
+## Direction
 
-## Emulator core roadmap
-- Partial AArch64 interpreter and partial stage-1 TTBR0 MMU bring-up.
-- NRO parser is implemented, but NRO relocation, process memory mapping, Horizon OS bootstrap and system services are not.
-- Tegra X1/Maxwell GPU, Vulkan, audio, HID, firmware boot and real game execution remain future work.
+- **Hybrid architecture:** Android remains the host OS; Arch ARM64 runs as an app-private userspace, not a virtual machine.
+- **Switch-first:** Android ARM64 emulator backend first; Linux ARM64 backend is experimental.
+- **GPU-first diagnostics:** Android Vulkan is the baseline. Turnip/Linux GPU integration is not assumed and must be validated on real hardware.
+- **No root:** no kernel replacement, system driver modification or privileged setup.
+- **Local-first:** games and keys remain on-device and are selected through Android's Storage Access Framework.
 
-## Releases
-- [Sweatch v0.3.0 — AArch64 MMU bring-up preview](https://github.com/TMR-TMR/Sweatch/releases/tag/v0.3.0)
-- [Sweatch v0.2.0 — CPU interpreter expansion preview](https://github.com/TMR-TMR/Sweatch/releases/tag/v0.2.0)
-- [Sweatch v0.1.0 — Android shell preview](https://github.com/TMR-TMR/Sweatch/releases/tag/v0.1.0)
+## Current repository status
 
-## Build native core
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel 2
-ctest --test-dir build --output-on-failure
-```
+The current branch contains an early Android Switch research prototype: NRO/NSO/PFS0 inspection, key-file validation, partial AArch64 interpreter/MMU research, a Vulkan physical-device probe and an Android shell. It is not yet a playable Switch emulator.
 
-Android CI uses JDK 17, Android SDK Platform 35, NDK 27.2.12479018 and Gradle 8.9. APKs are debug-signed development builds.
+The active C++/Kotlin source, Android Gradle project, manifest/resources, CMake project and native tests now live in conventional repository-root paths. Android, native CI and release workflows build directly from the repository root; the historical v0.1.0 source archive is no longer used as a build scaffold. See:
+- [Hybrid architecture](docs/ARCHITECTURE-HYBRID.md)
+- [Bootstrap 0.1 plan](docs/BOOTSTRAP-0.1.md)
+- [Architecture decisions](docs/DECISIONS.md)
+- [Source migration notes](docs/SOURCE-MIGRATION.md)
+
+## Build
+
+- Native core: `cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure`
+- Android ARM64 debug APK: `gradle :app:assembleDebug` (requires Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1).
 
 No Nintendo firmware, keys, game images or proprietary SDK components are included. Users must supply only materials they are legally entitled to use. Sweatch is independent and is not affiliated with Nintendo.
