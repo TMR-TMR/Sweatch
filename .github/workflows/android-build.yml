@@ -11,12 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract prepared source tree and apply tracked overrides
-        run: |
-          mkdir -p project
-          tar -xzf releases/Sweatch-v0.1.0-source.tar.gz -C project
-          cp -a CMakeLists.txt app core tests project/
-          sed -i 's/versionCode = 2/versionCode = 4/; s/0\.1\.0/0.4.0/g; s/0\.2\.0/0.4.0/g; s/0\.3\.0/0.4.0/g' project/app/build.gradle.kts project/app/src/main/java/app/sweatch/android/MainActivity.kt project/app/src/main/cpp/native_bridge.cpp project/core/src/runtime/runtime.cpp project/CMakeLists.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -35,11 +29,10 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Assemble debug APK
-        working-directory: project
         run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: sweatch-android-arm64-debug
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
