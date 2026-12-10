@@ -23,7 +23,7 @@ std::string hex_id(std::uint32_t value) {
     out << "0x" << std::hex << std::uppercase << std::setw(4) << std::setfill('0') << value;
     return out.str();
 }
-std::string version(std::uint32_t value) {
+std::string version(VkVersion value) {
     return std::to_string(VK_VERSION_MAJOR(value)) + "." +
            std::to_string(VK_VERSION_MINOR(value)) + "." +
            std::to_string(VK_VERSION_PATCH(value));
@@ -120,32 +120,9 @@ std::string probe_vulkan() {
         const VkResult ext_result = vkEnumerateDeviceExtensionProperties(
             devices[index], nullptr, &extension_count, nullptr);
         out << "Device extensions: ";
-        if (ext_result == VK_SUCCESS) {
-            out << extension_count << "\n";
-            std::vector<VkExtensionProperties> extensions(extension_count);
-            if (extension_count != 0 && vkEnumerateDeviceExtensionProperties(
-                    devices[index], nullptr, &extension_count, extensions.data()) == VK_SUCCESS) {
-                const char* relevant[] = {
-                    "VK_KHR_swapchain",
-                    "VK_KHR_timeline_semaphore",
-                    "VK_EXT_descriptor_indexing",
-                    "VK_KHR_shader_float16_int8",
-                    "VK_EXT_robustness2"
-                };
-                for (const char* wanted : relevant) {
-                    bool found = false;
-                    for (const auto& extension : extensions) {
-                        if (std::string(extension.extensionName) == wanted) {
-                            found = true;
-                            break;
-                        }
-                    }
-                    out << "  " << wanted << ": " << (found ? "yes" : "no") << "\n";
-                }
-            }
-        } else {
-            out << "unavailable (VkResult " << static_cast<int>(ext_result) << ")\n";
-        }
+        if (ext_result == VK_SUCCESS) out << extension_count;
+        else out << "unavailable (VkResult " << static_cast<int>(ext_result) << ")";
+        out << "\n";
     }
 
     vkDestroyInstance(instance, nullptr);
