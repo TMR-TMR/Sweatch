@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     external fun nativeInspectNca(header: ByteArray, fileSize: Long, prodKeys: ByteArray, titleKeys: ByteArray): String
     external fun nativeValidateKeyFile(data: ByteArray, titleFile: Boolean): String
     external fun nativeValidateKeySet(prodData: ByteArray, titleData: ByteArray): String
+    external fun nativeProbeVulkan(): String
 
     // Called by JNI for one AES-128 ECB block. XTS composition remains in the audited core.
     @Suppress("unused")
@@ -166,6 +167,7 @@ class MainActivity : Activity() {
             "welcome" -> welcomeScreen()
             "setup" -> setupScreen()
             "profile" -> profileScreen()
+            "gpu" -> gpuScreen()
             else -> libraryScreen()
         }
         if (animate) {
@@ -329,6 +331,8 @@ class MainActivity : Activity() {
         header.addView(button("⚙  Настроить", false) { showScreen("setup") })
         p.addView(spacer(16))
         p.addView(header)
+        p.addView(spacer(14))
+        p.addView(button("Диагностика GPU / Vulkan  ↗", false) { showScreen("gpu") })
         p.addView(spacer(20))
         val folder = prefs.getString("games_folder_uri", null)
         if (folder == null) {
@@ -359,6 +363,28 @@ class MainActivity : Activity() {
         p.addView(label("СТАТУС ПРОЕКТА"))
         p.addView(spacer(8))
         p.addView(text("Sweatch пока умеет находить и проверять структуру NRO / NSP / NSO. Запуск игр и NCA-дешифрование ещё разрабатываются.", 12f, 0xFFFFD6A0.toInt()))
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun gpuScreen() {
+        val scroll = ScrollView(this)
+        val p = page("GPU / Vulkan", "Сведения о Vulkan, которые сообщает системный Android-драйвер. Проверка не меняет системные драйверы и не требует root.")
+        p.addView(spacer(18))
+        val report = try {
+            nativeProbeVulkan()
+        } catch (e: UnsatisfiedLinkError) {
+            "Native Vulkan probe недоступен: ${e.message ?: "JNI symbol missing"}"
+        } catch (e: Exception) {
+            "Не удалось выполнить Vulkan probe: ${e.message ?: e.javaClass.simpleName}"
+        }
+        p.addView(selectionCard("Результат проверки", report, "Повторить проверку  ↻") {
+            showScreen("gpu", false)
+        })
+        p.addView(spacer(14))
+        p.addView(text("Важно: наличие Vulkan API само по себе не доказывает аппаратный рендеринг. Sweatch отдельно показывает тип физического устройства; CPU device помечается как software. KGSL/Turnip пока не включаются и не подменяют системный драйвер.", 12f, 0xFFB9C8DC.toInt()))
+        p.addView(spacer(18))
+        p.addView(button("Назад к библиотеке", false) { showScreen("library") })
         scroll.addView(p)
         mount(scroll)
     }
