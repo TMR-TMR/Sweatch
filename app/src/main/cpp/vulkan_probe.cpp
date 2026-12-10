@@ -23,7 +23,7 @@ std::string hex_id(std::uint32_t value) {
     out << "0x" << std::hex << std::uppercase << std::setw(4) << std::setfill('0') << value;
     return out.str();
 }
-std::string version(std::uint32_t value) {
+std::string version(VkVersion value) {
     return std::to_string(VK_VERSION_MAJOR(value)) + "." +
            std::to_string(VK_VERSION_MINOR(value)) + "." +
            std::to_string(VK_VERSION_PATCH(value));
