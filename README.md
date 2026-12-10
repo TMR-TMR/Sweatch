@@ -16,7 +16,7 @@ Sweatch is an Android-first application with a native Android execution path and
 
 The current branch contains an early Android Switch research prototype: NRO/NSO/PFS0 inspection, key-file validation, partial AArch64 interpreter/MMU research, and an Android shell. It is not yet a playable Switch emulator.
 
-The current CI assembles a source archive plus `overrides/`. The hybrid bootstrap work is migrating this into a conventional source tree and replacing the old execution direction incrementally. See:
+The active C++/Kotlin source, CMake project and native tests have been copied from `overrides/` into conventional repository-root paths. CI now overlays those migrated root sources onto the archived Gradle/Android project scaffold. The archive is retained temporarily as a build scaffold; removing that final dependency is the next migration task. See:
 - [Hybrid architecture](docs/ARCHITECTURE-HYBRID.md)
 - [Bootstrap 0.1 plan](docs/BOOTSTRAP-0.1.md)
 - [Architecture decisions](docs/DECISIONS.md)
