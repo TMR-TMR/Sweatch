@@ -13,6 +13,15 @@ STRIP="$NDK_BIN/llvm-strip"
 OBJCOPY="$NDK_BIN/llvm-objcopy"
 OBJDUMP="$NDK_BIN/llvm-objdump"
 WORK="$ROOT_DIR/build/proot-android"
+
+# CI checks out the app without submodules; initialize the pinned PRoot source here.
+# The gitlink in the parent repository fixes the exact upstream revision.
+git -C "$ROOT_DIR" submodule update --init engine/proot
+
+if [[ ! -f "$ROOT_DIR/engine/proot/src/GNUmakefile" ]]; then
+  echo "ERROR: PRoot submodule is missing or incomplete at engine/proot" >&2
+  exit 1
+fi
 TALLOC_VERSION="2.5.0"
 TALLOC_SHA256="912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007"
 TALLOC_ARCHIVE="$WORK/talloc-${TALLOC_VERSION}.tar.gz"
