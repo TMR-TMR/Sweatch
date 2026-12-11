@@ -53,6 +53,7 @@ Checking for working strptime: OK
 Checking for HAVE_SHARED_MMAP: OK
 Checking for HAVE_MREMAP: OK
 Checking for HAVE_INCOHERENT_MMAP: OK
+Checking getconf large file support flags work: OK
 ANSWERS
   TOOLCHAIN_BIN="$WORK/toolchain-bin"
   mkdir -p "$TOOLCHAIN_BIN"
