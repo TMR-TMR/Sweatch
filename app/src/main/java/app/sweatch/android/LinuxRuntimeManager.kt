@@ -34,12 +34,12 @@ internal class LinuxRuntimeManager(context: Context) {
         val details = buildString {
             append("Rootfs: ")
             append(if (rootfsReady) "похоже на AArch64 Linux" else "не установлен или неполный")
-            append("\\nPRoot: ")
+            append("\nPRoot: ")
             append(if (prootReady) "найден" else "не включён в APK")
-            append("\\nПуть PRoot: ")
+            append("\nПуть PRoot: ")
             append(proot.absolutePath)
             if (rootfs.isDirectory && !rootfsReady) {
-                append("\\nНе найдены обязательные файлы /usr/bin/env и /lib/ld-linux-aarch64.so.1")
+                append("\nНе найдены обязательные файлы /usr/bin/env и /lib/ld-linux-aarch64.so.1")
             }
         }
         return Status(rootfsReady, prootReady, "arm64-v8a", details)
@@ -71,7 +71,7 @@ internal class LinuxRuntimeManager(context: Context) {
             stream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     synchronized(target) {
-                        if (target.length < 16 * 1024) target.append(line).append('\\n')
+                        if (target.length < 16 * 1024) target.append(line).append('\n')
                     }
                 }
             }
