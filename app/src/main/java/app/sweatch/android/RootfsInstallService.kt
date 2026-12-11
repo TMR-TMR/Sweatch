@@ -51,7 +51,7 @@ internal class RootfsInstallService : Service() {
                 } catch (t: Throwable) {
                     SweatchLog.write(this, "Критическая ошибка во время установки rootfs", t)
                     publish("error", "Критическая ошибка: ${t.javaClass.simpleName}: ${t.message ?: "без описания"}", -1)
-                    throw t
+                    // Keep the host app alive after a LinkageError from the installer.
                 } finally {
                     releaseWakeLock()
                     running.set(false)
