@@ -31,9 +31,8 @@ jobs:
         run: git submodule update --init engine/proot
       - name: Build Android ARM64 PRoot runtime
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
           ANDROID_API_LEVEL: '26'
-        run: bash scripts/build-proot-android.sh
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash scripts/build-proot-android.sh
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
