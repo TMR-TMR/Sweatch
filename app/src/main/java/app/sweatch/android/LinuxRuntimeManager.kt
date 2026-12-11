@@ -130,7 +130,7 @@ internal class LinuxRuntimeManager(context: Context) {
             return CommandResult(
                 hostProbe.exitCode,
                 hostProbe.stdout,
-                "Сбой запуска обычного Android ELF (${nativeProbe.name}); PRoot ещё не запускался.\\n" +
+                "Сбой запуска обычного Android ELF (${nativeProbe.name}); PRoot ещё не запускался.\n" +
                     hostProbe.stderr
             )
         }
@@ -140,7 +140,7 @@ internal class LinuxRuntimeManager(context: Context) {
             return CommandResult(
                 tallocCheck.exitCode,
                 tallocCheck.stdout,
-                "Android ELF запускается, но отдельная программа с libtalloc.so падает.\\n" +
+                "Android ELF запускается, но отдельная программа с libtalloc.so падает.\n" +
                     tallocCheck.stderr
             )
         }
@@ -150,7 +150,7 @@ internal class LinuxRuntimeManager(context: Context) {
             return CommandResult(
                 preflight.exitCode,
                 preflight.stdout,
-                "Обычный Android ELF и libtalloc работают. Падает именно PRoot на этапе -V, до запуска rootfs.\\n" +
+                "Обычный Android ELF и libtalloc работают. Падает именно PRoot на этапе -V, до запуска rootfs.\n" +
                     preflight.stderr
             )
         }
@@ -166,7 +166,7 @@ internal class LinuxRuntimeManager(context: Context) {
         return CommandResult(
             guest.exitCode,
             guest.stdout,
-            "PRoot preflight: OK (${preflight.stdout.trim()})\\n" + guest.stderr
+            "PRoot preflight: OK (${preflight.stdout.trim()})\n" + guest.stderr
         )
     }
 }
