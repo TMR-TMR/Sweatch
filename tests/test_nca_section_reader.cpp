@@ -50,10 +50,12 @@ int main() {
     std::vector<std::byte> expected(section_size);
     for(std::size_t i=0;i<section_size;++i) expected[i]=std::byte((i*31U+9U)&0xFFU);
 
-    // The test provider is a reversible block transform; this checks bounded
-    // chunking, absolute file offsets and section-relative offsets independently
-    // of the separate OpenSSL AES-CTR reference test.
-    for(std::size_t i=0;i<section_size;++i) io.file[section_offset+i]=expected[i];
+    // Build an encrypted fixture with the same reversible provider, then verify
+    // the streaming path recovers the original bytes across multiple chunks.
+    std::vector<std::byte> encrypted(section_size);
+    assert(decrypt_nca_section_ctr(expected,encrypted,key,ctr,section_offset,0,
+        xor_aes,nullptr));
+    for(std::size_t i=0;i<section_size;++i) io.file[section_offset+i]=encrypted[i];
     auto result=stream_decrypt_nca_section_ctr(section_offset,section_size,0,
         section_size,key,ctr,xor_aes,nullptr,read_memory,&io,write_memory,&io);
     assert(result && result.bytes_processed==section_size);
