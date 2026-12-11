@@ -34,15 +34,14 @@ internal class LinuxRuntimeManager(context: Context) {
         val loader = File(rootfs, "lib/ld-linux-aarch64.so.1")
         val mergedUsrLoader = File(rootfs, "usr/lib/ld-linux-aarch64.so.1")
         val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && (loader.exists() || mergedUsrLoader.isFile)
-        val talloc = File(nativeDir, "libtalloc.so")
         val probesReady = isArm64Elf(nativeProbe) && nativeProbe.canExecute() &&
             isArm64Elf(tallocProbe) && tallocProbe.canExecute()
-        val prootReady = isArm64Elf(proot) && proot.canExecute() && talloc.isFile && probesReady
+        val prootReady = isArm64Elf(proot) && proot.canExecute() && probesReady
         val details = buildString {
             append("Rootfs: ")
             append(if (rootfsReady) "похоже на AArch64 Linux" else "не установлен или неполный")
             append("\nPRoot: ")
-            append(if (prootReady) "найден вместе с libtalloc и диагностическими пробами" else "неполный native payload (PRoot/talloc/probes)")
+            append(if (prootReady) "найден со статически встроенным talloc и диагностическими пробами" else "неполный native payload (PRoot/talloc/probes)")
             append("\nПуть PRoot: ")
             append(proot.absolutePath)
             if (rootfs.isDirectory && !rootfsReady) {
