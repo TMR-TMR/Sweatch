@@ -115,16 +115,21 @@ grep -q '^#include <string.h>' "$ASHMEM_SOURCE" || sed -i '/^#include <stdlib.h>
 # different address-based helper, so give the local helper a private name.
 sed -i 's/\<basename\>/proot_loader_basename/g' "$LOADER_SOURCE"
 make clean || true
+OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
+mkdir -p "$OUTPUT"
 make -j2 CC="$CC" STRIP="$STRIP" OBJCOPY="$OBJCOPY" OBJDUMP="$OBJDUMP" \
+  PROOT_UNBUNDLE_LOADER="$OUTPUT" \
   CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
   CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
   LDFLAGS="-L$TALLOC_PREFIX/lib -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -Wl,-z,noexecstack -pie"
 
 # libtalloc is linked statically; PRoot has no private shared-library dependency.
-
-OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
-mkdir -p "$OUTPUT"
+# Keep PRoot's freestanding guest ELF loader in the APK native library directory.
+# Android may deny execve() of a loader extracted at runtime into app cache even
+# when access(X_OK) succeeds. The installed nativeLibraryDir is the same trusted
+# location from which the PRoot executable itself is launched.
 install -m 0755 proot "$OUTPUT/libproot.so"
+install -m 0755 loader/loader "$OUTPUT/libprootloader.so"
 
 # Package tiny executables to isolate Android exec, Bionic loading, and talloc
 # from PRoot's own startup. These are diagnostic helpers, not runtime engines.
@@ -133,7 +138,15 @@ install -m 0755 proot "$OUTPUT/libproot.so"
   "$ROOT_DIR/scripts/proot-talloc-probe.c" -L"$TALLOC_PREFIX/lib" \
   -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -pie -o "$OUTPUT/libtallocprobe.so"
 
-file "$OUTPUT/libproot.so"
+file "$OUTPUT/libproot.so" "$OUTPUT/libprootloader.so"
+"$NDK_BIN/llvm-readelf" -h "$OUTPUT/libprootloader.so" | grep -q 'Machine:.*AArch64' || {
+  echo "ERROR: PRoot guest loader was not built for Android ARM64" >&2
+  exit 1
+}
+if "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libprootloader.so" | grep -q 'Requesting program interpreter'; then
+  echo "ERROR: PRoot guest loader must be freestanding and have no PT_INTERP" >&2
+  exit 1
+fi
 "$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
 "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
 if "$NDK_BIN/llvm-readelf" -d "$OUTPUT/libproot.so" | grep -F 'libtalloc.so'; then
