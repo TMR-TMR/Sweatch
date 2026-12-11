@@ -27,12 +27,14 @@ if [[ -d /usr/include/boost ]]; then
   export BOOST_ROOT="$BOOST_STAGE"
 fi
 
+# Cargo must run from the NeXium workspace; the Sweatch root has no Cargo.toml.
+cd "$ROOT/engine/nexium"
 cargo ndk -t arm64-v8a --platform 26 build --release -p nexium-android
 
 HOST_TAG="linux-x86_64"
 READELF="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/llvm-readelf"
 [[ -x "$READELF" ]] || { echo "llvm-readelf missing in NDK" >&2; exit 4; }
-LIB="target/aarch64-linux-android/release/libnexium_android.so"
+LIB="$ROOT/engine/nexium/target/aarch64-linux-android/release/libnexium_android.so"
 [[ -f "$LIB" ]] || { echo "NeXium Android library was not produced: $LIB" >&2; exit 5; }
 
 UNRESOLVED="$("$READELF" --dyn-syms "$LIB" | awk '$7 == "UND" {print $8}' | grep -c 'Dynarmic' || true)"
