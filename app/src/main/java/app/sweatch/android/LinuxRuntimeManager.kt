@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
  */
 internal class LinuxRuntimeManager(context: Context) {
     private val appContext = context.applicationContext
-    private val rootfs = File(appContext.filesDir, "linux/rootfs")
+    private val rootfs = File(appContext.filesDir, "runtime/arch-arm64")
     // Native payloads are extracted by PackageManager into nativeLibraryDir.
     // The executable will be shipped here under this name in a later build step.
     private val proot = File(appContext.applicationInfo.nativeLibraryDir, "libproot.so")
@@ -30,7 +30,7 @@ internal class LinuxRuntimeManager(context: Context) {
         val rootfsShell = File(rootfs, "usr/bin/env")
         val loader = File(rootfs, "lib/ld-linux-aarch64.so.1")
         val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && loader.isFile
-        val prootReady = proot.isFile && proot.canExecute()
+        val prootReady = isArm64Elf(proot) && proot.canExecute()
         val details = buildString {
             append("Rootfs: ")
             append(if (rootfsReady) "похоже на AArch64 Linux" else "не установлен или неполный")
@@ -43,6 +43,31 @@ internal class LinuxRuntimeManager(context: Context) {
             }
         }
         return Status(rootfsReady, prootReady, "arm64-v8a", details)
+    }
+
+    private fun isArm64Elf(file: File): Boolean {
+        if (!file.isFile || file.length() < 20) return false
+        return try {
+            file.inputStream().use { input ->
+                val header = ByteArray(20)
+                var offset = 0
+                while (offset < header.size) {
+                    val count = input.read(header, offset, header.size - offset)
+                    if (count < 0) return false
+                    offset += count
+                }
+                header[0] == 0x7f.toByte() &&
+                    header[1] == 'E'.code.toByte() &&
+                    header[2] == 'L'.code.toByte() &&
+                    header[3] == 'F'.code.toByte() &&
+                    header[4] == 2.toByte() && // ELFCLASS64
+                    header[5] == 1.toByte() && // little endian
+                    (header[18].toInt() and 0xff) == 183 && // EM_AARCH64
+                    header[19] == 0.toByte()
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Fixed smoke command; every argument is passed separately, never through a shell. */
