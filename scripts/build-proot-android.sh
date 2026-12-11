@@ -82,6 +82,65 @@ ANSWERS
   # Build a static archive from the cross-compiled PIC objects (same approach as Termux).
   # This avoids Bionic runtime-loader/SONAME issues for PRoot's private dependency.
   "$AR" rcs "$TALLOC_PREFIX/lib/libtalloc.a" bin/default/talloc*.o
+  # talloc 2.5.0 now calls Samba's rep_memset_explicit() compatibility symbol.
+  # Build a small Android-safe implementation into the archive to satisfy it.
+  cat > "$WORK/rep_memset_explicit.c" <<'EOF'
+#include <stddef.h>
+void *rep_memset_explicit(void *block, int value, size_t size)
+{
+    volatile unsigned char *p = (volatile unsigned char *)block;
+    size_t i;
+    for (i = 0; i < size; ++i) {
+        p[i] = (unsigned char)value;
+    }
+    return block;
+}
+EOF
+  "$CC" -O2 -fPIC -c "$WORK/rep_memset_explicit.c" -o "$WORK/rep_memset_explicit.o"
+  "$AR" rcs "$TALLOC_PREFIX/lib/libtalloc.a" "$WORK/rep_memset_explicit.o"
+  "$NDK_BIN/llvm-nm" -g "$TALLOC_PREFIX/lib/libtalloc.a" | grep -q ' T rep_memset_explicit
+  find . -maxdepth 2 -name talloc.h -exec cp {} "$TALLOC_PREFIX/include/talloc.h" \;
+fi
+
+# Fail before building PRoot if the dependency ABI is wrong.
+"$NDK_BIN/llvm-ar" t "$TALLOC_PREFIX/lib/libtalloc.a" | grep -q '^talloc'
+
+cd "$ROOT_DIR/engine/proot/src"
+# Keep Android libc headers out of the freestanding loader translation unit.
+# The ashmem extension uses strcmp/memset and needs its own declarations.
+ASHMEM_SOURCE="$ROOT_DIR/engine/proot/src/extension/ashmem_memfd/ashmem_memfd.c"
+LOADER_SOURCE="$ROOT_DIR/engine/proot/src/loader/loader.c"
+grep -q '^#include <string.h>' "$ASHMEM_SOURCE" || sed -i '/^#include <stdlib.h>/a #include <string.h>' "$ASHMEM_SOURCE"
+# Android's string.h declares basename(char *); PRoot's loader has a
+# different address-based helper, so give the local helper a private name.
+sed -i 's/\<basename\>/proot_loader_basename/g' "$LOADER_SOURCE"
+make clean || true
+make -j2 CC="$CC" STRIP="$STRIP" OBJCOPY="$OBJCOPY" OBJDUMP="$OBJDUMP" \
+  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
+  CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
+  LDFLAGS="-L$TALLOC_PREFIX/lib -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -Wl,-z,noexecstack -pie"
+
+# libtalloc is linked statically; PRoot has no private shared-library dependency.
+
+OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
+mkdir -p "$OUTPUT"
+install -m 0755 proot "$OUTPUT/libproot.so"
+
+# Package tiny executables to isolate Android exec, Bionic loading, and talloc
+# from PRoot's own startup. These are diagnostic helpers, not runtime engines.
+"$CC" -O2 -fPIE -fno-omit-frame-pointer "$ROOT_DIR/scripts/proot-native-probe.c" -pie -o "$OUTPUT/libnativeprobe.so"
+"$CC" -O2 -fPIE -fno-omit-frame-pointer -I"$TALLOC_PREFIX/include" \
+  "$ROOT_DIR/scripts/proot-talloc-probe.c" -L"$TALLOC_PREFIX/lib" \
+  -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -pie -o "$OUTPUT/libtallocprobe.so"
+
+file "$OUTPUT/libproot.so"
+"$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
+"$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
+if "$NDK_BIN/llvm-readelf" -d "$OUTPUT/libproot.so" | grep -F 'libtalloc.so'; then
+  echo "ERROR: PRoot unexpectedly retains a dynamic libtalloc dependency" >&2
+  exit 1
+fi
+
   test -s "$TALLOC_PREFIX/lib/libtalloc.a"
   find . -maxdepth 2 -name talloc.h -exec cp {} "$TALLOC_PREFIX/include/talloc.h" \;
 fi
