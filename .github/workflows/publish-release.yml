@@ -1,0 +1,58 @@
+name: Publish Sweatch Release
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.head_commit.message == 'Release Sweatch v0.8.0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Locate Android SDK tools
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER"
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+      - name: Install Android SDK components
+        run: |
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Initialize PRoot source
+        run: git submodule update --init engine/proot
+      - name: Build Android ARM64 PRoot runtime
+        env:
+          ANDROID_API_LEVEL: '26'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash scripts/build-proot-android.sh
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Assemble release APK
+        run: gradle :app:assembleDebug --no-daemon
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.8.0-android-arm64-debug.apk
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.8.0
+          name: Sweatch v0.8.0 — Linux Runtime Preview
+          prerelease: true
+          generate_release_notes: false
+          body: |
+            Experimental Android ARM64 build with the first app-side Linux Runtime / PRoot integration.
+
+            **Status:** build and packaging are CI-verified. Installation and execution of the Arch Linux ARM64 rootfs have not yet been device-validated. This is not yet a Nintendo Switch game-running release.
+
+            No Nintendo Switch firmware, keys, or game files are included.
+          files: Sweatch-v0.8.0-android-arm64-debug.apk
