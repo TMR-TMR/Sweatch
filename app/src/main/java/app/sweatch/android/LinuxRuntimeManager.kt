@@ -100,7 +100,7 @@ internal class LinuxRuntimeManager(context: Context) {
                 stream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
                         synchronized(target) {
-                            if (target.length < 16 * 1024) target.append(line).append('\\n')
+                            if (target.length < 16 * 1024) target.append(line).append('\n')
                         }
                     }
                 }
