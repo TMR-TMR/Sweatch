@@ -1,0 +1,1 @@
+Release workflow trigger for Sweatch v0.8.11. APK asset path corrected.
