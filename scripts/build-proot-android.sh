@@ -119,7 +119,7 @@ OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUTPUT"
 make -j2 CC="$CC" STRIP="$STRIP" OBJCOPY="$OBJCOPY" OBJDUMP="$OBJDUMP" \
   PROOT_UNBUNDLE_LOADER="$OUTPUT" \
-  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
+  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -DPROOT_UNBUNDLE_LOADER=\\\"$OUTPUT\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
   CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
   LDFLAGS="-L$TALLOC_PREFIX/lib -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -Wl,-z,noexecstack -pie"
 
