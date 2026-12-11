@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -385,18 +386,78 @@ class MainActivity : Activity() {
         p.addView(text("Статус: ${if (report.canLaunch) "готов к smoke test" else "пока не готов"}", 14f,
             if (report.canLaunch) 0xFF9CE6B0.toInt() else 0xFFFFD6A0.toInt(), true))
         p.addView(spacer(12))
-        p.addView(button("Установить Linux ARM64  ↓", true) {
-            Toast.makeText(this, "Установка Linux ARM64 запущена…", Toast.LENGTH_SHORT).show()
-            Thread {
-                val message = try {
-                    ArchRootfsInstaller(this).install { _ -> }
-                    "Arch Linux ARM64 установлен. Теперь можно запускать Linux smoke test."
-                } catch (e: Exception) {
-                    "Установка не завершена: ${e.message ?: e.javaClass.simpleName}"
-                }
-                runOnUiThread { showScreen("linux-runtime", false); statusDialog(message) }
-            }.start()
-        })
+
+        val installProgressCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = glass(0x25FFFFFF, 0x55FFFFFF, 22)
+            visibility = View.GONE
+        }
+        val progressTitle = text("Подготовка загрузки…", 14f, Color.WHITE, true)
+        val progressDetail = text("Ожидание подключения", 12f, 0xFFB9C8DC.toInt())
+        val progressPercent = text("—", 13f, 0xFFBDEAFF.toInt(), true)
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = true
+        }
+        installProgressCard.addView(progressTitle)
+        installProgressCard.addView(spacer(7))
+        installProgressCard.addView(progressDetail)
+        installProgressCard.addView(spacer(10))
+        installProgressCard.addView(progressBar, LinearLayout.LayoutParams(-1, dp(8)))
+        installProgressCard.addView(spacer(5))
+        installProgressCard.addView(progressPercent)
+        p.addView(installProgressCard)
+        p.addView(spacer(12))
+
+        val installButton = button("Установить Linux ARM64  ↓", true) {
+            installButton@ run {
+                installProgressCard.visibility = View.VISIBLE
+                progressTitle.text = "Загрузка Arch Linux ARM64"
+                progressDetail.text = "Поиск доступного зеркала…"
+                progressPercent.text = "Подготовка"
+                progressBar.isIndeterminate = true
+                installButton.isEnabled = false
+                installButton.alpha = 0.55f
+                Thread {
+                    val message = try {
+                        ArchRootfsInstaller(this@MainActivity).install { snapshot ->
+                            runOnUiThread {
+                                progressTitle.text = when (snapshot.stage) {
+                                    "download" -> "Загрузка образа"
+                                    "signature" -> "Загрузка подписи"
+                                    "verify" -> "Проверка безопасности"
+                                    "extract" -> "Распаковка образа"
+                                    "activate" -> "Завершение установки"
+                                    "done" -> "Готово"
+                                    else -> "Установка Linux"
+                                }
+                                progressDetail.text = snapshot.message
+                                if (snapshot.percent != null) {
+                                    progressBar.isIndeterminate = false
+                                    progressBar.progress = snapshot.percent
+                                    progressPercent.text = "${snapshot.percent}%"
+                                } else {
+                                    progressBar.isIndeterminate = true
+                                    progressPercent.text = "Выполняется…"
+                                }
+                            }
+                        }
+                        "Arch Linux ARM64 установлен. Теперь можно запускать Linux smoke test."
+                    } catch (e: Exception) {
+                        "Установка не завершена: ${e.message ?: e.javaClass.simpleName}"
+                    }
+                    runOnUiThread {
+                        installButton.isEnabled = true
+                        installButton.alpha = 1f
+                        showScreen("linux-runtime", false)
+                        statusDialog(message)
+                    }
+                }.start()
+            }
+        }
+        p.addView(installButton)
         p.addView(spacer(12))
         p.addView(button("Запустить Linux smoke test  →", true) {
             if (!report.canLaunch) {
@@ -415,7 +476,7 @@ class MainActivity : Activity() {
             }
         })
         p.addView(spacer(14))
-        p.addView(text("Rootfs загружается с сервера Arch Linux ARM, проверяется PGP-подписью по закреплённому fingerprint и распаковывается во временную папку. Только после проверки обязательных файлов новая среда заменяет предыдущую. Установка требует свободного места под архив и распакованную систему.", 12f, 0xFFB9C8DC.toInt()))
+        p.addView(text("Sweatch сначала пробует GeoIP-зеркало Arch Linux ARM, затем последовательно переключается на официальные региональные зеркала. Во время загрузки показывается процент, если сервер сообщает размер файла; на этапах проверки подписи и распаковки отображается индикатор процесса. Архив обязательно проверяется PGP-подписью до распаковки.", 12f, 0xFFB9C8DC.toInt()))
         p.addView(spacer(20))
         p.addView(button("Назад к библиотеке", false) { showScreen("library") })
         scroll.addView(p)
