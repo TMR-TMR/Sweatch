@@ -1,7 +1,9 @@
 package app.sweatch.android
 
 import android.content.Context
+import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.bouncycastle.openpgp.PGPCompressedData
@@ -279,8 +281,52 @@ internal class ArchRootfsInstaller(context: Context) {
                         val linkRel = normalize(e.linkName) ?: error("Пустая hardlink-цель")
                         val target = File(stage, linkRel)
                         ensureNoSymlinkParents(stage, target.parentFile ?: stage)
-                        check(target.isFile && !java.nio.file.Files.isSymbolicLink(target.toPath()))
-                        Os.link(target.absolutePath, out.absolutePath)
+                        check(target.isFile && !java.nio.file.Files.isSymbolicLink(target.toPath())) {
+                            "Hardlink-цель отсутствует или является symlink: ${e.linkName}"
+                        }
+                        check(!out.exists() && !java.nio.file.Files.isSymbolicLink(out.toPath())) {
+                            "Hardlink конфликтует с существующим путём: $rel"
+                        }
+                        if (!parent.exists()) check(parent.mkdirs())
+                        try {
+                            Os.link(target.absolutePath, out.absolutePath)
+                        } catch (linkError: ErrnoException) {
+                            // Android app-private filesystems may deny hard links.
+                            // Materialize the tar hard link as a regular file while
+                            // preserving path checks and the expanded-size limit.
+                            val fallbackErrnos = setOf(
+                                OsConstants.EACCES, OsConstants.EPERM, OsConstants.EXDEV,
+                                OsConstants.ENOSYS, OsConstants.EOPNOTSUPP
+                            )
+                            if (linkError.errno !in fallbackErrnos) throw linkError
+                            val expected = target.length()
+                            check(expected >= 0 && expanded + expected <= maxExpanded) {
+                                "Копирование hardlink превысит лимит rootfs 8 GiB"
+                            }
+                            var copied = 0L
+                            FileInputStream(target).use { input ->
+                                FileOutputStream(out).use { output ->
+                                    val buffer = ByteArray(128 * 1024)
+                                    while (true) {
+                                        val n = input.read(buffer)
+                                        if (n < 0) break
+                                        copied += n
+                                        check(expanded + copied <= maxExpanded) {
+                                            "Копирование hardlink превысило лимит rootfs 8 GiB"
+                                        }
+                                        output.write(buffer, 0, n)
+                                        progress(expanded + copied)
+                                    }
+                                    output.fd.sync()
+                                }
+                            }
+                            check(copied == expected) {
+                                "Не удалось полностью скопировать hardlink-цель: ${e.linkName}"
+                            }
+                            expanded += copied
+                            val targetMode = Os.stat(target.absolutePath).st_mode and 0x1ff
+                            runCatching { Os.chmod(out.absolutePath, targetMode) }
+                        }
                     }
                     e.isFile -> {
                         check(!java.nio.file.Files.isSymbolicLink(out.toPath())) { "Файл архива конфликтует с symlink" }
