@@ -35,16 +35,15 @@ internal class ArchRootfsInstaller(context: Context) {
     // The archive is never extracted until its signature matches the pinned OpenPGP key.
     private val archivePath = "/os/ArchLinuxARM-aarch64-latest.tar.gz"
     private val mirrorHosts = listOf(
-        "os.archlinuxarm.org", "mirror.archlinuxarm.org", "eu.mirror.archlinuxarm.org",
-        "nl.mirror.archlinuxarm.org", "de.mirror.archlinuxarm.org",
-        "de3.mirror.archlinuxarm.org", "de4.mirror.archlinuxarm.org",
+        // Official GeoIP rootfs endpoint first; regional mirrors are fallbacks.
+        "os.archlinuxarm.org", "de3.mirror.archlinuxarm.org",
+        "de.mirror.archlinuxarm.org", "de4.mirror.archlinuxarm.org",
         "dk.mirror.archlinuxarm.org", "fr.mirror.archlinuxarm.org",
-        "hu.mirror.archlinuxarm.org", "gr.mirror.archlinuxarm.org",
-        "uk.mirror.archlinuxarm.org", "au.mirror.archlinuxarm.org",
-        "sg.mirror.archlinuxarm.org", "tw.mirror.archlinuxarm.org",
-        "vn.mirror.archlinuxarm.org", "za.mirror.archlinuxarm.org",
+        "gr.mirror.archlinuxarm.org", "hu.mirror.archlinuxarm.org",
+        "eu.mirror.archlinuxarm.org", "mi.us.mirror.archlinuxarm.org",
         "ca.us.mirror.archlinuxarm.org", "fl.us.mirror.archlinuxarm.org",
-        "nj.us.mirror.archlinuxarm.org", "il.us.mirror.archlinuxarm.org"
+        "nj.us.mirror.archlinuxarm.org", "tw2.mirror.archlinuxarm.org",
+        "tw.mirror.archlinuxarm.org"
     )
     private val keyUrl = "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint"
     private val maxDownload = 3L * 1024 * 1024 * 1024
