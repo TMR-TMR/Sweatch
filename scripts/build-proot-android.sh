@@ -10,6 +10,8 @@ CC="$NDK_BIN/${TARGET}${API_LEVEL}-clang"
 AR="$NDK_BIN/llvm-ar"
 RANLIB="$NDK_BIN/llvm-ranlib"
 STRIP="$NDK_BIN/llvm-strip"
+OBJCOPY="$NDK_BIN/llvm-objcopy"
+OBJDUMP="$NDK_BIN/llvm-objdump"
 WORK="$ROOT_DIR/build/proot-android"
 TALLOC_VERSION="2.5.0"
 TALLOC_SHA256="912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007"
@@ -80,7 +82,7 @@ grep -q '^#include <string.h>' "$ASHMEM_SOURCE" || sed -i '/^#include <stdlib.h>
 # different address-based helper, so give the local helper a private name.
 sed -i 's/\<basename\>/proot_loader_basename/g' "$LOADER_SOURCE"
 make clean || true
-make -j2 CC="$CC" STRIP="$STRIP" \
+make -j2 CC="$CC" STRIP="$STRIP" OBJCOPY="$OBJCOPY" OBJDUMP="$OBJDUMP" \
   CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
   CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
   LDFLAGS="-L$TALLOC_PREFIX/lib -ltalloc -Wl,-z,noexecstack -pie"
