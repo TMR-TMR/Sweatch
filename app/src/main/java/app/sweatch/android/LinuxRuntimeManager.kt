@@ -96,9 +96,17 @@ internal class LinuxRuntimeManager(context: Context) {
                     environment()["LANG"] = "C"
                     // PRoot now links talloc statically. Do not leak Android's
                     // nativeLibraryDir into the guest ELF loader.
-                    // Android apps cannot write to system /tmp; use private cache.
-                    appContext.cacheDir.mkdirs()
-                    environment()["TMPDIR"] = appContext.cacheDir.absolutePath
+                    // PRoot uses PROOT_TMP_DIR for its own host-side temporary
+                    // files; TMPDIR alone only configures guest programs.
+                    val prootTempDir = File(appContext.cacheDir, "proot-tmp")
+                    if (!prootTempDir.exists() && !prootTempDir.mkdirs()) {
+                        throw IllegalStateException("Не удалось создать временный каталог PRoot: ${prootTempDir.absolutePath}")
+                    }
+                    if (!prootTempDir.isDirectory || !prootTempDir.canWrite()) {
+                        throw IllegalStateException("Каталог PRoot недоступен для записи: ${prootTempDir.absolutePath}")
+                    }
+                    environment()["TMPDIR"] = prootTempDir.absolutePath
+                    environment()["PROOT_TMP_DIR"] = prootTempDir.absolutePath
                 }
                 .start()
 
