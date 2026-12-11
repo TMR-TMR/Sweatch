@@ -6,6 +6,8 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.bouncycastle.openpgp.PGPCompressedData
 import org.bouncycastle.openpgp.PGPObjectFactory
+import org.bouncycastle.openpgp.PGPPublicKey
+import org.bouncycastle.openpgp.PGPSignature
 import org.bouncycastle.openpgp.PGPPublicKeyRingCollection
 import org.bouncycastle.openpgp.PGPSignatureList
 import org.bouncycastle.openpgp.operator.jcajce.JcaKeyFingerprintCalculator
@@ -115,9 +117,17 @@ internal class ArchRootfsInstaller(context: Context) {
         } finally { keyConn.disconnect() }
         val keyDecoder = org.bouncycastle.openpgp.PGPUtil.getDecoderStream(keyBytes.inputStream())
         val rings = PGPPublicKeyRingCollection(keyDecoder, JcaKeyFingerprintCalculator())
-        val key = rings.asSequence().flatMap { it.publicKeys.asSequence() }.firstOrNull {
-            it.isMasterKey && it.fingerprint.joinToString("") { b -> "%02X".format(b) } == fingerprint
-        } ?: throw SecurityException("Fingerprint ключа Arch Linux ARM не совпадает")
+        var key: PGPPublicKey? = null
+        val ringIterator = rings.keyRings
+        while (ringIterator.hasNext() && key == null) {
+            val publicKeys = ringIterator.next().publicKeys
+            while (publicKeys.hasNext()) {
+                val candidate = publicKeys.next()
+                val candidateFingerprint = candidate.fingerprint.joinToString("") { b -> "%02X".format(b) }
+                if (candidate.isMasterKey && candidateFingerprint == fingerprint) { key = candidate; break }
+            }
+        }
+        val trustedKey = key ?: throw SecurityException("Fingerprint ключа Arch Linux ARM не совпадает")
         val sigDecoder = org.bouncycastle.openpgp.PGPUtil.getDecoderStream(FileInputStream(signatureFile))
         var factory = PGPObjectFactory(sigDecoder, JcaKeyFingerprintCalculator())
         var packet = factory.nextObject()
@@ -126,18 +136,22 @@ internal class ArchRootfsInstaller(context: Context) {
             packet = factory.nextObject()
         }
         val signatures = packet as? PGPSignatureList ?: error("Неподдерживаемый формат PGP-подписи")
-        val sig = signatures.firstOrNull { it.keyID == key.keyID }
-            ?: throw SecurityException("Подпись создана другим ключом")
-        sig.init(JcaPGPContentVerifierBuilderProvider().setProvider("BC"), key)
+        var sig: PGPSignature? = null
+        for (index in 0 until signatures.size()) {
+            val candidate = signatures.get(index)
+            if (candidate.keyID == trustedKey.keyID) { sig = candidate; break }
+        }
+        val verifiedSignature = sig ?: throw SecurityException("Подпись создана другим ключом")
+        verifiedSignature.init(JcaPGPContentVerifierBuilderProvider().setProvider("BC"), trustedKey)
         FileInputStream(data).use { input ->
             val buffer = ByteArray(128 * 1024)
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
-                sig.update(buffer, 0, n)
+                verifiedSignature.update(buffer, 0, n)
             }
         }
-        check(sig.verify()) { "PGP-подпись rootfs недействительна" }
+        check(verifiedSignature.verify()) { "PGP-подпись rootfs недействительна" }
     }
 
     private fun extract(archive: File, stage: File, progress: (Long) -> Unit) {
@@ -171,6 +185,7 @@ internal class ArchRootfsInstaller(context: Context) {
                         Os.link(target.absolutePath, out.absolutePath)
                     }
                     e.isFile -> {
+                        check(!java.nio.file.Files.isSymbolicLink(out.toPath())) { "Файл архива конфликтует с symlink" }
                         check(e.size >= 0 && expanded + e.size <= maxExpanded) { "Rootfs превышает лимит 8 GiB" }
                         if (!parent.exists()) check(parent.mkdirs())
                         FileOutputStream(out).use { output ->
