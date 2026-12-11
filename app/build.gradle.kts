@@ -12,8 +12,8 @@ android {
         applicationId = "app.sweatch.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.8.6"
+        versionCode = 15
+        versionName = "0.8.7"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { cppFlags += "-std=c++20" } }
     }
@@ -40,6 +40,8 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    // ASN.1 utility classes such as CryptlibObjectIdentifiers moved to bcutil.
+    implementation("org.bouncycastle:bcutil-jdk18on:1.80")
     implementation("org.bouncycastle:bcpg-jdk18on:1.80")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
