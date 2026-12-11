@@ -27,7 +27,7 @@ internal class ArchRootfsInstaller(context: Context) {
     private val runtimeDir = File(app.filesDir, "runtime")
     private val destination = File(runtimeDir, "arch-arm64")
     private val fingerprint = "68B3537F39A313B3E574D06777193F152BDBE6A6"
-    private val archiveUrl = "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+    private val archiveUrl = "https://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
     private val signatureUrl = "$archiveUrl.sig"
     private val keyUrl = "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint"
     private val maxDownload = 3L * 1024 * 1024 * 1024
