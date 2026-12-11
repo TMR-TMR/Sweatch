@@ -101,11 +101,17 @@ make -j2 CC="$CC" STRIP="$STRIP" OBJCOPY="$OBJCOPY" OBJDUMP="$OBJDUMP" \
   CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
   LDFLAGS="-L$TALLOC_PREFIX/lib -ltalloc -Wl,-z,noexecstack -pie"
 
+# Android's APK packager only treats files ending in .so as JNI libraries.
+# PRoot currently asks for libtalloc.so.2, which gets dropped from lib/<abi>/.
+# Rewrite its DT_NEEDED entry to the packaged filename and verify the result.
+command -v patchelf >/dev/null || { echo "ERROR: patchelf is required to normalize the Android JNI dependency name" >&2; exit 1; }
+patchelf --replace-needed libtalloc.so.2 libtalloc.so proot
+"$NDK_BIN/llvm-readelf" -d proot | grep -F 'Shared library: [libtalloc.so]' >/dev/null
+
 OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUTPUT"
 install -m 0755 proot "$OUTPUT/libproot.so"
 install -m 0644 "$TALLOC_PREFIX/lib/libtalloc.so" "$OUTPUT/libtalloc.so"
-install -m 0644 "$TALLOC_PREFIX/lib/libtalloc.so" "$OUTPUT/libtalloc.so.2"
 file "$OUTPUT/libproot.so"
 "$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
 "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
