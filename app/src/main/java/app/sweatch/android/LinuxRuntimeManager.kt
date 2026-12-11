@@ -108,6 +108,11 @@ internal class LinuxRuntimeManager(context: Context) {
     fun runSmokeTest(timeoutSeconds: Long = 8): CommandResult {
         val status = inspect()
         check(status.canLaunch) { "Linux Runtime не готов: ${status.details}" }
+        // Keep these paths in the smoke-test scope for host-side access diagnostics.
+        val rootfsShell = File(rootfs, "usr/bin/env")
+        val loader = File(rootfs, "lib/ld-linux-aarch64.so.1")
+        val mergedUsrLoader = File(rootfs, "usr/lib/ld-linux-aarch64.so.1")
+        val activeLoader = if (loader.isFile) loader else mergedUsrLoader
 
         fun execute(executable: File, args: List<String>, timeout: Long): CommandResult {
             val process = ProcessBuilder(listOf(executable.absolutePath) + args)
