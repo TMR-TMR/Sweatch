@@ -1,7 +1,10 @@
 package app.sweatch.android
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
@@ -38,6 +41,50 @@ class MainActivity : Activity() {
     private var selectedTheme = "Liquid Glass"
     private val games = mutableListOf<GameEntry>()
     private val linuxRuntime by lazy { LinuxRuntimeManager(this) }
+    private var installProgressCard: LinearLayout? = null
+    private var progressTitleView: TextView? = null
+    private var progressDetailView: TextView? = null
+    private var progressPercentView: TextView? = null
+    private var progressBarView: ProgressBar? = null
+    private var installButtonView: TextView? = null
+    private val installReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != RootfsInstallService.ACTION_PROGRESS) return
+            val stage = intent.getStringExtra(RootfsInstallService.EXTRA_STAGE) ?: return
+            val message = intent.getStringExtra(RootfsInstallService.EXTRA_MESSAGE) ?: ""
+            val percent = intent.getIntExtra(RootfsInstallService.EXTRA_PERCENT, -1)
+            renderInstallProgress(stage, message, percent)
+            if (stage == "done" || stage == "error") {
+                installButtonView?.isEnabled = true
+                installButtonView?.alpha = 1f
+                if (stage == "error") statusDialog(message)
+                showScreen("linux-runtime", false)
+            }
+        }
+    }
+
+    private fun renderInstallProgress(stage: String, message: String, percent: Int) {
+        installProgressCard?.visibility = if (stage == "idle") View.GONE else View.VISIBLE
+        progressTitleView?.text = when (stage) {
+            "download" -> "Загрузка образа"
+            "signature" -> "Загрузка подписи"
+            "verify" -> "Проверка безопасности"
+            "extract" -> "Распаковка образа"
+            "activate" -> "Завершение установки"
+            "done" -> "Готово"
+            "error" -> "Ошибка установки"
+            else -> "Установка Linux"
+        }
+        progressDetailView?.text = message
+        if (percent >= 0) {
+            progressBarView?.isIndeterminate = false
+            progressBarView?.progress = percent
+            progressPercentView?.text = "$percent%"
+        } else {
+            progressBarView?.isIndeterminate = true
+            progressPercentView?.text = "Выполняется…"
+        }
+    }
 
     private data class GameEntry(val name: String, val uri: Uri, val extension: String)
 
@@ -72,7 +119,15 @@ class MainActivity : Activity() {
         }
         selectedTheme = prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass"
         configureWindow()
+        val filter = IntentFilter(RootfsInstallService.ACTION_PROGRESS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(installReceiver, filter)
         showScreen(if (prefs.getBoolean("onboarding_done", false)) "library" else "welcome", false)
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(installReceiver) }
+        super.onDestroy()
     }
 
     private fun configureWindow() {
@@ -387,76 +442,49 @@ class MainActivity : Activity() {
             if (report.canLaunch) 0xFF9CE6B0.toInt() else 0xFFFFD6A0.toInt(), true))
         p.addView(spacer(12))
 
-        val installProgressCard = LinearLayout(this).apply {
+        val installCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
             background = glass(0x25FFFFFF, 0x55FFFFFF, 22)
             visibility = View.GONE
         }
-        val progressTitle = text("Подготовка загрузки…", 14f, Color.WHITE, true)
-        val progressDetail = text("Ожидание подключения", 12f, 0xFFB9C8DC.toInt())
-        val progressPercent = text("—", 13f, 0xFFBDEAFF.toInt(), true)
+        installProgressCard = installCard
+        val progressTitle = text("Подготовка загрузки…", 14f, Color.WHITE, true).also { progressTitleView = it }
+        val progressDetail = text("Ожидание подключения", 12f, 0xFFB9C8DC.toInt()).also { progressDetailView = it }
+        val progressPercent = text("—", 13f, 0xFFBDEAFF.toInt(), true).also { progressPercentView = it }
         val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
             isIndeterminate = true
-        }
-        installProgressCard.addView(progressTitle)
-        installProgressCard.addView(spacer(7))
-        installProgressCard.addView(progressDetail)
-        installProgressCard.addView(spacer(10))
-        installProgressCard.addView(progressBar, LinearLayout.LayoutParams(-1, dp(8)))
-        installProgressCard.addView(spacer(5))
-        installProgressCard.addView(progressPercent)
-        p.addView(installProgressCard)
+        }.also { progressBarView = it }
+        installCard.addView(progressTitle)
+        installCard.addView(spacer(7))
+        installCard.addView(progressDetail)
+        installCard.addView(spacer(10))
+        installCard.addView(progressBar, LinearLayout.LayoutParams(-1, dp(8)))
+        installCard.addView(spacer(5))
+        installCard.addView(progressPercent)
+        p.addView(installCard)
         p.addView(spacer(12))
 
-        lateinit var installButton: TextView
-        installButton = button("Установить Linux ARM64  ↓", true) {
-                installProgressCard.visibility = View.VISIBLE
-                progressTitle.text = "Загрузка Arch Linux ARM64"
-                progressDetail.text = "Поиск доступного зеркала…"
-                progressPercent.text = "Подготовка"
-                progressBar.isIndeterminate = true
-                installButton.isEnabled = false
-                installButton.alpha = 0.55f
-                Thread {
-                    val message = try {
-                        ArchRootfsInstaller(this@MainActivity).install { snapshot ->
-                            runOnUiThread {
-                                progressTitle.text = when (snapshot.stage) {
-                                    "download" -> "Загрузка образа"
-                                    "signature" -> "Загрузка подписи"
-                                    "verify" -> "Проверка безопасности"
-                                    "extract" -> "Распаковка образа"
-                                    "activate" -> "Завершение установки"
-                                    "done" -> "Готово"
-                                    else -> "Установка Linux"
-                                }
-                                progressDetail.text = snapshot.message
-                                if (snapshot.percent != null) {
-                                    progressBar.isIndeterminate = false
-                                    progressBar.progress = snapshot.percent
-                                    progressPercent.text = "${snapshot.percent}%"
-                                } else {
-                                    progressBar.isIndeterminate = true
-                                    progressPercent.text = "Выполняется…"
-                                }
-                            }
-                        }
-                        "Arch Linux ARM64 установлен. Теперь можно запускать Linux smoke test."
-                    } catch (e: Exception) {
-                        "Установка не завершена: ${e.message ?: e.javaClass.simpleName}"
-                    }
-                    runOnUiThread {
-                        installButton.isEnabled = true
-                        installButton.alpha = 1f
-                        showScreen("linux-runtime", false)
-                        statusDialog(message)
-                    }
-                }.start()
-        }
+        val installButton = button("Установить Linux ARM64  ↓", true) {
+            val serviceIntent = Intent(this, RootfsInstallService::class.java).setAction(RootfsInstallService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+            installButtonView?.isEnabled = false
+            installButtonView?.alpha = 0.55f
+            renderInstallProgress("download", "Загрузка продолжится в фоне. Смотри уведомление Sweatch.", 0)
+        }.also { installButtonView = it }
         p.addView(installButton)
+        if (RootfsInstallService.isRunning(this)) {
+            installButton.isEnabled = false
+            installButton.alpha = 0.55f
+            installCard.visibility = View.VISIBLE
+            val saved = getSharedPreferences("rootfs_install", MODE_PRIVATE)
+            renderInstallProgress(saved.getString("stage", "download") ?: "download",
+                saved.getString("message", "Установка продолжается…") ?: "Установка продолжается…",
+                saved.getInt("percent", -1))
+        }
+
         p.addView(spacer(12))
         p.addView(button("Запустить Linux smoke test  →", true) {
             if (!report.canLaunch) {
