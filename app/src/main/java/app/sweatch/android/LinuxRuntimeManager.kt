@@ -94,7 +94,11 @@ internal class LinuxRuntimeManager(context: Context) {
                     environment()["HOME"] = "/root"
                     environment()["PATH"] = "/usr/bin:/bin"
                     environment()["LANG"] = "C"
-                    environment()["LD_LIBRARY_PATH"] = nativeDir.absolutePath
+                    // PRoot now links talloc statically. Do not leak Android's
+                    // nativeLibraryDir into the guest ELF loader.
+                    // Android apps cannot write to system /tmp; use private cache.
+                    appContext.cacheDir.mkdirs()
+                    environment()["TMPDIR"] = appContext.cacheDir.absolutePath
                 }
                 .start()
 
@@ -158,7 +162,8 @@ internal class LinuxRuntimeManager(context: Context) {
             proot,
             listOf(
                 "--verbose=9", "--kill-on-exit", "-0",
-                "-r", rootfs.absolutePath, "-w", "/", "/usr/bin/uname", "-m"
+                "-r", rootfs.absolutePath, "-w", "/",
+                "/usr/bin/env", "TMPDIR=/tmp", "/usr/bin/uname", "-m"
             ),
             timeoutSeconds
         )
