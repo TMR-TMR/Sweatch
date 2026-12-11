@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    if: github.event.head_commit.message == 'Release Sweatch v0.8.2'
+    if: github.event.head_commit.message == 'Release Sweatch v0.8.3'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,12 +41,12 @@ jobs:
       - name: Assemble release APK
         run: gradle :app:assembleDebug --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.8.2-android-arm64-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.8.3-android-arm64-debug.apk
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.8.2
-          name: Sweatch v0.8.2 — Linux Runtime Preview
+          tag_name: v0.8.3
+          name: Sweatch v0.8.3 — Linux Runtime Preview
           prerelease: true
           generate_release_notes: false
           body: |
@@ -55,4 +55,4 @@ jobs:
             **Status:** build and packaging are CI-verified. Installation and execution of the Arch Linux ARM64 rootfs have not yet been device-validated. This is not yet a Nintendo Switch game-running release.
 
             No Nintendo Switch firmware, keys, or game files are included.
-          files: Sweatch-v0.8.2-android-arm64-debug.apk
+          files: Sweatch-v0.8.3-android-arm64-debug.apk
