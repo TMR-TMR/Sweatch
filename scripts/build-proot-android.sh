@@ -79,12 +79,15 @@ ANSWERS
     "$NDK_BIN/llvm-readelf" -h bin/default/libtalloc.so >&2 || true
     exit 1
   }
-  cp -L bin/default/libtalloc.so "$TALLOC_PREFIX/lib/libtalloc.so"
+  # Build a static archive from the cross-compiled PIC objects (same approach as Termux).
+  # This avoids Bionic runtime-loader/SONAME issues for PRoot's private dependency.
+  "$AR" rcs "$TALLOC_PREFIX/lib/libtalloc.a" bin/default/talloc*.o
+  test -s "$TALLOC_PREFIX/lib/libtalloc.a"
   find . -maxdepth 2 -name talloc.h -exec cp {} "$TALLOC_PREFIX/include/talloc.h" \;
 fi
 
 # Fail before building PRoot if the dependency ABI is wrong.
-"$NDK_BIN/llvm-readelf" -h "$TALLOC_PREFIX/lib/libtalloc.so" | grep -q 'Machine:.*AArch64'
+"$NDK_BIN/llvm-ar" t "$TALLOC_PREFIX/lib/libtalloc.a" | grep -q '^talloc'
 
 cd "$ROOT_DIR/engine/proot/src"
 # Keep Android libc headers out of the freestanding loader translation unit.
@@ -99,29 +102,25 @@ make clean || true
 make -j2 CC="$CC" STRIP="$STRIP" OBJCOPY="$OBJCOPY" OBJDUMP="$OBJDUMP" \
   CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
   CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
-  LDFLAGS="-L$TALLOC_PREFIX/lib -ltalloc -Wl,-z,noexecstack -pie"
+  LDFLAGS="-L$TALLOC_PREFIX/lib -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -Wl,-z,noexecstack -pie"
 
-# Android's APK packager only treats files ending in .so as JNI libraries.
-# PRoot currently asks for libtalloc.so.2, which gets dropped from lib/<abi>/.
-# Rewrite its DT_NEEDED entry to the packaged filename and verify the result.
-command -v patchelf >/dev/null || { echo "ERROR: patchelf is required to normalize the Android JNI dependency name" >&2; exit 1; }
-patchelf --replace-needed libtalloc.so.2 libtalloc.so proot
-"$NDK_BIN/llvm-readelf" -d proot | grep -F 'Shared library: [libtalloc.so]' >/dev/null
+# libtalloc is linked statically; PRoot has no private shared-library dependency.
 
 OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUTPUT"
 install -m 0755 proot "$OUTPUT/libproot.so"
-install -m 0644 "$TALLOC_PREFIX/lib/libtalloc.so" "$OUTPUT/libtalloc.so"
 
 # Package tiny executables to isolate Android exec, Bionic loading, and talloc
 # from PRoot's own startup. These are diagnostic helpers, not runtime engines.
 "$CC" -O2 -fPIE -fno-omit-frame-pointer "$ROOT_DIR/scripts/proot-native-probe.c" -pie -o "$OUTPUT/libnativeprobe.so"
 "$CC" -O2 -fPIE -fno-omit-frame-pointer -I"$TALLOC_PREFIX/include" \
-  "$ROOT_DIR/scripts/proot-talloc-probe.c" -L"$TALLOC_PREFIX/lib" -ltalloc -pie \
-  -o "$OUTPUT/libtallocprobe.so"
-patchelf --replace-needed libtalloc.so.2 libtalloc.so "$OUTPUT/libtallocprobe.so"
+  "$ROOT_DIR/scripts/proot-talloc-probe.c" -L"$TALLOC_PREFIX/lib" \
+  -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -pie -o "$OUTPUT/libtallocprobe.so"
 
 file "$OUTPUT/libproot.so"
 "$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
 "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
-"$NDK_BIN/llvm-readelf" -d "$OUTPUT/libproot.so" | grep -E 'NEEDED.*libtalloc.so'
+if "$NDK_BIN/llvm-readelf" -d "$OUTPUT/libproot.so" | grep -F 'libtalloc.so'; then
+  echo "ERROR: PRoot unexpectedly retains a dynamic libtalloc dependency" >&2
+  exit 1
+fi
