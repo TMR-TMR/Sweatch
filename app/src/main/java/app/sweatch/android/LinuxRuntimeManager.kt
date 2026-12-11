@@ -13,7 +13,10 @@ internal class LinuxRuntimeManager(context: Context) {
     private val rootfs = File(appContext.filesDir, "runtime/arch-arm64")
     // Native payloads are extracted by PackageManager into nativeLibraryDir.
     // The executable will be shipped here under this name in a later build step.
-    private val proot = File(appContext.applicationInfo.nativeLibraryDir, "libproot.so")
+    private val nativeDir = File(appContext.applicationInfo.nativeLibraryDir)
+    private val proot = File(nativeDir, "libproot.so")
+    private val nativeProbe = File(nativeDir, "libnativeprobe.so")
+    private val tallocProbe = File(nativeDir, "libtallocprobe.so")
 
     data class Status(
         val rootfsReady: Boolean,
@@ -31,13 +34,15 @@ internal class LinuxRuntimeManager(context: Context) {
         val loader = File(rootfs, "lib/ld-linux-aarch64.so.1")
         val mergedUsrLoader = File(rootfs, "usr/lib/ld-linux-aarch64.so.1")
         val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && (loader.exists() || mergedUsrLoader.isFile)
-        val talloc = File(appContext.applicationInfo.nativeLibraryDir, "libtalloc.so")
-        val prootReady = isArm64Elf(proot) && proot.canExecute() && talloc.isFile
+        val talloc = File(nativeDir, "libtalloc.so")
+        val probesReady = isArm64Elf(nativeProbe) && nativeProbe.canExecute() &&
+            isArm64Elf(tallocProbe) && tallocProbe.canExecute()
+        val prootReady = isArm64Elf(proot) && proot.canExecute() && talloc.isFile && probesReady
         val details = buildString {
             append("Rootfs: ")
             append(if (rootfsReady) "похоже на AArch64 Linux" else "не установлен или неполный")
             append("\nPRoot: ")
-            append(if (prootReady) "найден вместе с libtalloc" else "не включён в APK или отсутствует libtalloc.so")
+            append(if (prootReady) "найден вместе с libtalloc и диагностическими пробами" else "неполный native payload (PRoot/talloc/probes)")
             append("\nПуть PRoot: ")
             append(proot.absolutePath)
             if (rootfs.isDirectory && !rootfsReady) {
@@ -81,8 +86,8 @@ internal class LinuxRuntimeManager(context: Context) {
         val status = inspect()
         check(status.canLaunch) { "Linux Runtime не готов: ${status.details}" }
 
-        fun execute(args: List<String>, timeout: Long): CommandResult {
-            val process = ProcessBuilder(listOf(proot.absolutePath) + args)
+        fun execute(executable: File, args: List<String>, timeout: Long): CommandResult {
+            val process = ProcessBuilder(listOf(executable.absolutePath) + args)
                 .directory(appContext.filesDir)
                 .redirectErrorStream(false)
                 .apply {
@@ -90,7 +95,7 @@ internal class LinuxRuntimeManager(context: Context) {
                     environment()["HOME"] = "/root"
                     environment()["PATH"] = "/usr/bin:/bin"
                     environment()["LANG"] = "C"
-                    environment()["LD_LIBRARY_PATH"] = appContext.applicationInfo.nativeLibraryDir
+                    environment()["LD_LIBRARY_PATH"] = nativeDir.absolutePath
                 }
                 .start()
 
@@ -100,7 +105,7 @@ internal class LinuxRuntimeManager(context: Context) {
                 stream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
                         synchronized(target) {
-                            if (target.length < 16 * 1024) target.append(line).append('\n')
+                            if (target.length < 16 * 1024) target.append(line).append('\\n')
                         }
                     }
                 }
@@ -113,24 +118,45 @@ internal class LinuxRuntimeManager(context: Context) {
                 if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()
                 outReader.join(500)
                 errReader.join(500)
-                throw IllegalStateException("Команда PRoot превысила лимит ${timeout}s")
+                throw IllegalStateException("Команда ${executable.name} превысила лимит ${timeout}s")
             }
             outReader.join(1000)
             errReader.join(1000)
             return CommandResult(process.exitValue(), stdout.toString(), stderr.toString())
         }
 
-        val preflight = execute(listOf("--version"), minOf(timeoutSeconds, 4))
+        val hostProbe = execute(nativeProbe, emptyList(), 3)
+        if (hostProbe.exitCode != 0) {
+            return CommandResult(
+                hostProbe.exitCode,
+                hostProbe.stdout,
+                "Сбой запуска обычного Android ELF (${nativeProbe.name}); PRoot ещё не запускался.\\n" +
+                    hostProbe.stderr
+            )
+        }
+
+        val tallocCheck = execute(tallocProbe, emptyList(), 3)
+        if (tallocCheck.exitCode != 0) {
+            return CommandResult(
+                tallocCheck.exitCode,
+                tallocCheck.stdout,
+                "Android ELF запускается, но отдельная программа с libtalloc.so падает.\\n" +
+                    tallocCheck.stderr
+            )
+        }
+
+        val preflight = execute(proot, listOf("-V"), minOf(timeoutSeconds, 4))
         if (preflight.exitCode != 0) {
             return CommandResult(
                 preflight.exitCode,
                 preflight.stdout,
-                "PRoot не прошёл предварительный запуск (--version). Это сбой самого native PRoot, до запуска rootfs.\\n" +
+                "Обычный Android ELF и libtalloc работают. Падает именно PRoot на этапе -V, до запуска rootfs.\\n" +
                     preflight.stderr
             )
         }
 
         val guest = execute(
+            proot,
             listOf(
                 "--verbose=9", "--kill-on-exit", "-0",
                 "-r", rootfs.absolutePath, "-w", "/", "/usr/bin/uname", "-m"
