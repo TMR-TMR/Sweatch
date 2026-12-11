@@ -183,7 +183,22 @@ internal class ArchRootfsInstaller(context: Context) {
     }
 
     private fun verifySignature(data: File, signatureFile: File) {
-        if (Security.getProvider("BC") == null) Security.addProvider(BouncyCastleProvider())
+        // Android ships a platform provider also named "BC". It can shadow the
+        // bundled full Bouncy Castle provider and lacks algorithms required by
+        // OpenPGP (notably SHA-512 on some Android releases). Replace that provider
+        // when it is not the bundled implementation or lacks SHA-512.
+        val currentBc = Security.getProvider("BC")
+        val bundledBcClass = BouncyCastleProvider::class.java.name
+        if (currentBc == null ||
+            currentBc.javaClass.name != bundledBcClass ||
+            currentBc.getService("MessageDigest", "SHA-512") == null
+        ) {
+            Security.removeProvider("BC")
+            Security.insertProviderAt(BouncyCastleProvider(), 1)
+        }
+        check(Security.getProvider("BC")?.getService("MessageDigest", "SHA-512") != null) {
+            "Bouncy Castle provider does not expose SHA-512"
+        }
         val keyConn = URL(keyUrl).openConnection() as HttpURLConnection
         val keyBytes = try {
             keyConn.connectTimeout = 15_000
