@@ -47,7 +47,6 @@ internal class ArchRootfsInstaller(context: Context) {
         "nj.us.mirror.archlinuxarm.org", "il.us.mirror.archlinuxarm.org"
     )
     private val keyUrl = "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint"
-    private val keyUrl = "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint"
     private val maxDownload = 3L * 1024 * 1024 * 1024
     private val maxExpanded = 8L * 1024 * 1024 * 1024
     private val maxEntries = 600_000
