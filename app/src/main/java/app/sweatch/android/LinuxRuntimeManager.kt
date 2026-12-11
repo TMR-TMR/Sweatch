@@ -29,7 +29,8 @@ internal class LinuxRuntimeManager(context: Context) {
     fun inspect(): Status {
         val rootfsShell = File(rootfs, "usr/bin/env")
         val loader = File(rootfs, "lib/ld-linux-aarch64.so.1")
-        val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && loader.isFile
+        val mergedUsrLoader = File(rootfs, "usr/lib/ld-linux-aarch64.so.1")
+        val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && (loader.exists() || mergedUsrLoader.isFile)
         val talloc = File(appContext.applicationInfo.nativeLibraryDir, "libtalloc.so")
         val prootReady = isArm64Elf(proot) && proot.canExecute() && talloc.isFile
         val details = buildString {
