@@ -22,6 +22,7 @@ add_library(sweatch_core STATIC
  core/src/loader/key_file.cpp
  core/src/loader/key_store.cpp
  core/src/runtime/runtime.cpp
+ core/src/bridge/dispatcher.cpp
  core/src/soc/virtual_soc.cpp)
 target_include_directories(sweatch_core PUBLIC core/include)
 target_compile_features(sweatch_core PUBLIC cxx_std_20)
