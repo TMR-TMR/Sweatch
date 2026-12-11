@@ -21,23 +21,38 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.Security
 
+/** Progress snapshot emitted by the rootfs installer. Percent is null for indeterminate phases. */
+internal data class RootfsInstallProgress(val stage: String, val message: String, val percent: Int?)
+
 /** Signed, staged installer for the official Arch Linux ARM64 root filesystem. */
 internal class ArchRootfsInstaller(context: Context) {
     private val app = context.applicationContext
     private val runtimeDir = File(app.filesDir, "runtime")
     private val destination = File(runtimeDir, "arch-arm64")
     private val fingerprint = "68B3537F39A313B3E574D06777193F152BDBE6A6"
-    // The official Arch Linux ARM download endpoint has a TLS certificate that does not cover
-    // os.archlinuxarm.org. Use its documented HTTP URL; the archive is authenticated below
-    // against the pinned Arch Linux ARM OpenPGP signing-key fingerprint before extraction.
-    private val archiveUrl = "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
-    private val signatureUrl = "$archiveUrl.sig"
+    // Arch Linux ARM documents HTTP for its rootfs image. Start with the GeoIP endpoint,
+    // which redirects to a nearby mirror, then fall back across official regional mirrors.
+    // The archive is never extracted until its signature matches the pinned OpenPGP key.
+    private val archivePath = "/os/ArchLinuxARM-aarch64-latest.tar.gz"
+    private val mirrorHosts = listOf(
+        "mirror.archlinuxarm.org", "eu.mirror.archlinuxarm.org",
+        "nl.mirror.archlinuxarm.org", "de.mirror.archlinuxarm.org",
+        "de3.mirror.archlinuxarm.org", "de4.mirror.archlinuxarm.org",
+        "dk.mirror.archlinuxarm.org", "fr.mirror.archlinuxarm.org",
+        "hu.mirror.archlinuxarm.org", "gr.mirror.archlinuxarm.org",
+        "uk.mirror.archlinuxarm.org", "au.mirror.archlinuxarm.org",
+        "sg.mirror.archlinuxarm.org", "tw.mirror.archlinuxarm.org",
+        "vn.mirror.archlinuxarm.org", "za.mirror.archlinuxarm.org",
+        "ca.us.mirror.archlinuxarm.org", "fl.us.mirror.archlinuxarm.org",
+        "nj.us.mirror.archlinuxarm.org", "il.us.mirror.archlinuxarm.org"
+    )
+    private val keyUrl = "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint"
     private val keyUrl = "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint"
     private val maxDownload = 3L * 1024 * 1024 * 1024
     private val maxExpanded = 8L * 1024 * 1024 * 1024
     private val maxEntries = 600_000
 
-    fun install(progress: (String) -> Unit) {
+    fun install(progress: (RootfsInstallProgress) -> Unit) {
         check(runtimeDir.mkdirs() || runtimeDir.isDirectory)
         val work = File(runtimeDir, "install-${System.currentTimeMillis()}")
         check(work.mkdirs())
@@ -45,23 +60,24 @@ internal class ArchRootfsInstaller(context: Context) {
         val signature = File(work, "rootfs.tar.gz.sig")
         val staging = File(runtimeDir, "arch-arm64.staging")
         try {
-            progress("Загрузка Arch Linux ARM64…")
-            download(archiveUrl, archive) { got, total ->
-                progress("Загрузка rootfs: ${human(got)}" + if (total > 0) " / ${human(total)}" else "")
+            progress(RootfsInstallProgress("download", "Подключение к ближайшему зеркалу…", 0))
+            val selectedMirror = downloadFromMirrors(archive, progress)
+            progress(RootfsInstallProgress("signature", "Загрузка подписи с того же зеркала…", null))
+            download("$selectedMirror$archivePath.sig", signature) { got, total ->
+                progress(RootfsInstallProgress("signature", "Загрузка PGP-подписи: ${human(got)}", null))
             }
-            download(signatureUrl, signature) { _, _ -> }
-            progress("Проверка PGP-подписи…")
+            progress(RootfsInstallProgress("verify", "Проверка PGP-подписи…", null))
             verifySignature(archive, signature)
-            progress("Подпись подтверждена. Распаковка…")
+            progress(RootfsInstallProgress("extract", "Подпись подтверждена. Распаковка rootfs…", null))
             deleteTree(staging)
             check(staging.mkdirs())
-            extract(archive, staging) { done -> progress("Распаковка: ${human(done)}") }
+            extract(archive, staging) { done -> progress(RootfsInstallProgress("extract", "Распаковка: ${human(done)} обработано", null)) }
             check(File(staging, "usr/bin/env").isFile) { "В архиве отсутствует /usr/bin/env" }
             check(File(staging, "lib/ld-linux-aarch64.so.1").exists() ||
                 File(staging, "usr/lib/ld-linux-aarch64.so.1").exists()) {
                 "В архиве отсутствует AArch64 dynamic loader"
             }
-            progress("Активация rootfs…")
+            progress(RootfsInstallProgress("activate", "Активация rootfs…", null))
             val backup = File(runtimeDir, "arch-arm64.previous")
             deleteTree(backup)
             if (destination.exists()) check(destination.renameTo(backup))
@@ -70,13 +86,48 @@ internal class ArchRootfsInstaller(context: Context) {
                 error("Не удалось активировать новый rootfs")
             }
             deleteTree(backup)
-            progress("Arch Linux ARM64 установлен")
+            progress(RootfsInstallProgress("done", "Arch Linux ARM64 установлен", 100))
         } catch (e: Exception) {
             deleteTree(staging)
             throw e
         } finally {
             deleteTree(work)
         }
+    }
+
+    private fun downloadFromMirrors(
+        file: File,
+        progress: (RootfsInstallProgress) -> Unit
+    ): String {
+        val failures = mutableListOf<String>()
+        for ((index, host) in mirrorHosts.withIndex()) {
+            val base = "http://$host"
+            file.delete()
+            progress(RootfsInstallProgress(
+                "download",
+                "Зеркало ${index + 1}/${mirrorHosts.size}: $host",
+                0
+            ))
+            try {
+                download("$base$archivePath", file) { got, total ->
+                    val percent = if (total > 0) ((got * 100L) / total).toInt().coerceIn(0, 100) else null
+                    val suffix = if (total > 0) " / ${human(total)}" else ""
+                    progress(RootfsInstallProgress(
+                        "download",
+                        "Загрузка: ${human(got)}$suffix · $host",
+                        percent
+                    ))
+                }
+                return base
+            } catch (e: Exception) {
+                file.delete()
+                failures += "$host: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        throw IllegalStateException(
+            "Не удалось загрузить rootfs ни с одного официального зеркала. " +
+                failures.take(5).joinToString(" | ")
+        )
     }
 
     private fun download(url: String, file: File, progress: (Long, Long) -> Unit) {
