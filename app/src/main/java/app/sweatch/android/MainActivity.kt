@@ -24,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.max
@@ -36,6 +37,7 @@ class MainActivity : Activity() {
     private var currentScreen = "welcome"
     private var selectedTheme = "Liquid Glass"
     private val games = mutableListOf<GameEntry>()
+    private val linuxRuntime by lazy { LinuxRuntimeManager(this) }
 
     private data class GameEntry(val name: String, val uri: Uri, val extension: String)
 
@@ -170,6 +172,7 @@ class MainActivity : Activity() {
             "profile" -> profileScreen()
             "gpu" -> gpuScreen()
             "gpu-diagnostics" -> gpuDiagnosticsScreen()
+            "linux-runtime" -> linuxRuntimeScreen()
             else -> libraryScreen()
         }
         if (animate) {
@@ -335,6 +338,8 @@ class MainActivity : Activity() {
         p.addView(header)
         p.addView(spacer(14))
         p.addView(button("Диагностика GPU / Vulkan  ↗", false) { showScreen("gpu") })
+        p.addView(spacer(10))
+        p.addView(button("Linux Runtime / Bridge  ↗", false) { showScreen("linux-runtime") })
         p.addView(spacer(20))
         val folder = prefs.getString("games_folder_uri", null)
         if (folder == null) {
@@ -365,6 +370,42 @@ class MainActivity : Activity() {
         p.addView(label("СТАТУС ПРОЕКТА"))
         p.addView(spacer(8))
         p.addView(text("Sweatch пока умеет находить и проверять структуру NRO / NSP / NSO. Запуск игр и NCA-дешифрование ещё разрабатываются.", 12f, 0xFFFFD6A0.toInt()))
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun linuxRuntimeScreen() {
+        val scroll = ScrollView(this)
+        val p = page("Linux Runtime", "Гибридная среда Android + Linux ARM64. Android остаётся владельцем GPU, аудио, ввода и жизненного цикла.")
+        val report = linuxRuntime.inspect()
+        p.addView(spacer(18))
+        p.addView(selectionCard("Состояние Linux Runtime", report.details, "Обновить статус  ↻") {
+            showScreen("linux-runtime", false)
+        })
+        p.addView(spacer(14))
+        p.addView(text("Статус: ${if (report.canLaunch) "готов к smoke test" else "пока не готов"}", 14f,
+            if (report.canLaunch) 0xFF9CE6B0.toInt() else 0xFFFFD6A0.toInt(), true))
+        p.addView(spacer(12))
+        p.addView(button("Запустить Linux smoke test  →", true) {
+            if (!report.canLaunch) {
+                statusDialog("Linux Runtime ещё не установлен. Следующий этап — добавить PRoot ARM64 и безопасную установку rootfs.")
+            } else {
+                Toast.makeText(this, "Запуск Linux smoke test…", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val message = try {
+                        val result = linuxRuntime.runSmokeTest()
+                        "Exit code: ${result.exitCode}\\nSTDOUT:\\n${result.stdout}\\nSTDERR:\\n${result.stderr}"
+                    } catch (e: Exception) {
+                        "Linux smoke test не выполнен: ${e.message ?: e.javaClass.simpleName}"
+                    }
+                    runOnUiThread { statusDialog(message) }
+                }.start()
+            }
+        })
+        p.addView(spacer(14))
+        p.addView(text("Важно: сейчас экран проверяет наличие rootfs и PRoot, но не устанавливает их. Исполнение Linux ELF пока отключено, пока PRoot не будет собран и проверен для Android sandbox. PRoot использует ptrace и может быть ограничен политиками конкретной прошивки.", 12f, 0xFFB9C8DC.toInt()))
+        p.addView(spacer(20))
+        p.addView(button("Назад к библиотеке", false) { showScreen("library") })
         scroll.addView(p)
         mount(scroll)
     }
