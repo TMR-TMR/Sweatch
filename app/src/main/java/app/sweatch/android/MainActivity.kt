@@ -929,7 +929,7 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
-        logScroll.addView(logText, ScrollView.LayoutParams(
+        logScroll.addView(logText, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         val logHeight = (resources.displayMetrics.heightPixels * 0.52f).toInt()
