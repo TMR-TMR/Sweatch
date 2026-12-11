@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${ANDROID_NDK_HOME:?`ANDROID_NDK_HOME` must point to the installed Android NDK}"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+API_LEVEL="${ANDROID_API_LEVEL:-26}"
+TARGET="aarch64-linux-android"
+CC="$NDK_BIN/${TARGET}${API_LEVEL}-clang"
+AR="$NDK_BIN/llvm-ar"
+RANLIB="$NDK_BIN/llvm-ranlib"
+STRIP="$NDK_BIN/llvm-strip"
+WORK="$ROOT_DIR/build/proot-android"
+TALLOC_VERSION="2.5.0"
+TALLOC_SHA256="912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007"
+TALLOC_ARCHIVE="$WORK/talloc-${TALLOC_VERSION}.tar.gz"
+TALLOC_PREFIX="$WORK/talloc-install"
+
+mkdir -p "$WORK" "$TALLOC_PREFIX/include" "$TALLOC_PREFIX/lib"
+if [[ ! -f "$TALLOC_ARCHIVE" ]]; then
+  curl --fail --location --retry 3 \
+    "https://www.samba.org/ftp/talloc/talloc-${TALLOC_VERSION}.tar.gz" \
+    --output "$TALLOC_ARCHIVE"
+fi
+echo "$TALLOC_SHA256  $TALLOC_ARCHIVE" | sha256sum --check -
+
+if [[ ! -f "$TALLOC_PREFIX/lib/libtalloc.a" ]]; then
+  mkdir -p "$WORK/talloc-src"
+  tar -xzf "$TALLOC_ARCHIVE" -C "$WORK/talloc-src" --strip-components=1
+  cd "$WORK/talloc-src"
+  cat > cross-answers.txt <<'ANSWERS'
+Checking uname sysname type: "Linux"
+Checking uname machine type: "dontcare"
+Checking uname release type: "dontcare"
+Checking uname version type: "dontcare"
+Checking simple C program: OK
+building library support: OK
+Checking for large file support: OK
+Checking for -D_FILE_OFFSET_BITS=64: OK
+Checking for WORDS_BIGENDIAN: OK
+Checking for C99 vsnprintf: OK
+Checking for HAVE_SECURE_MKSTEMP: OK
+rpath library support: OK
+-Wl,--version-script support: FAIL
+Checking correct behavior of strtoll: OK
+Checking correct behavior of strptime: OK
+Checking getconf LFS_CFLAGS: OK
+Checking for large file support without additional flags: OK
+Checking for working strptime: OK
+Checking for HAVE_SHARED_MMAP: OK
+Checking for HAVE_MREMAP: OK
+Checking for HAVE_INCOHERENT_MMAP: OK
+ANSWERS
+  CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="-O2 -fPIC" \
+    ./configure --prefix="$TALLOC_PREFIX" --disable-rpath \
+    --disable-python --cross-compile --cross-answers=cross-answers.txt
+  make -j2
+  cp bin/default/libtalloc.a "$TALLOC_PREFIX/lib/libtalloc.a"
+  find . -maxdepth 2 -name talloc.h -exec cp {} "$TALLOC_PREFIX/include/talloc.h" \;
+fi
+
+cd "$ROOT_DIR/engine/proot/src"
+make clean || true
+make -j2 CC="$CC" STRIP="$STRIP" \
+  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
+  CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
+  LDFLAGS="-L$TALLOC_PREFIX/lib -ltalloc -Wl,-z,noexecstack -pie"
+
+OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
+mkdir -p "$OUTPUT"
+install -m 0755 proot "$OUTPUT/libproot.so"
+file "$OUTPUT/libproot.so"
+"$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
+"$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
