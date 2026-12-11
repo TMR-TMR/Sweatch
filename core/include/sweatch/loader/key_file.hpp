@@ -12,7 +12,7 @@ enum class KeyFileKind : std::uint8_t { Production, Title };
 enum class KeyFileError : std::uint8_t {
     None, EmptyInput, FileTooLarge, LineTooLong, MissingSeparator,
     InvalidName, InvalidHex, InvalidKeyLength, DuplicateName,
-    TooManyEntries, AllocationFailure
+    TooManyEntries, AllocationFailure, UnsupportedEncoding
 };
 struct KeyEntry {
     std::string name;
