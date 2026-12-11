@@ -1,4 +1,4 @@
-name: Sweatch Android v0.6.0 Release
+name: Sweatch Android v0.7.0 Release
 on:
   push:
     branches: [ main ]
@@ -6,14 +6,14 @@ permissions:
   contents: write
 jobs:
   build-and-release:
-    if: contains(github.event.head_commit.message, '[release v0.6.0]')
+    if: contains(github.event.head_commit.message, '[release v0.7.0]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Prepare release version
         run: |
-          sed -i 's/versionCode = 4/versionCode = 6/; s/versionName = "0.4.0"/versionName = "0.6.0"/' app/build.gradle.kts
-          sed -i 's/0.4.0/0.6.0/g' core/src/runtime/runtime.cpp CMakeLists.txt
+          sed -i 's/versionCode = 4/versionCode = 7/; s/versionName = "0.4.0"/versionName = "0.7.0"/' app/build.gradle.kts
+          sed -i 's/0.4.0/0.7.0/g' core/src/runtime/runtime.cpp CMakeLists.txt
       - name: Validate native core before publishing
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -42,17 +42,17 @@ jobs:
         run: |
           mkdir -p package-source
           git archive --format=tar HEAD | tar -xf - -C package-source
-          sed -i 's/versionCode = 4/versionCode = 6/; s/versionName = "0.4.0"/versionName = "0.6.0"/' package-source/app/build.gradle.kts
-          sed -i 's/0.4.0/0.6.0/g' package-source/core/src/runtime/runtime.cpp package-source/CMakeLists.txt
-          tar -czf Sweatch-v0.6.0-source.tar.gz -C package-source .
+          sed -i 's/versionCode = 4/versionCode = 7/; s/versionName = "0.4.0"/versionName = "0.7.0"/' package-source/app/build.gradle.kts
+          sed -i 's/0.4.0/0.7.0/g' package-source/core/src/runtime/runtime.cpp package-source/CMakeLists.txt
+          tar -czf Sweatch-v0.7.0-source.tar.gz -C package-source .
           rm -rf package-source
-          cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.6.0-android-arm64-debug.apk
-          sha256sum Sweatch-v0.6.0-android-arm64-debug.apk Sweatch-v0.6.0-source.tar.gz > Sweatch-v0.6.0-SHA256SUMS.txt
+          cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.7.0-android-arm64-debug.apk
+          sha256sum Sweatch-v0.7.0-android-arm64-debug.apk Sweatch-v0.7.0-source.tar.gz > Sweatch-v0.7.0-SHA256SUMS.txt
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.6.0
-          name: Sweatch v0.6.0 — NCA streaming reader preview
+          tag_name: v0.7.0
+          name: Sweatch v0.7.0 — Vulkan diagnostics preview
           prerelease: true
           generate_release_notes: true
           body: |
@@ -62,16 +62,17 @@ jobs:
             - Android-native app shell and native ARM64 core scaffold.
             - Android Vulkan capability probe: physical-device enumeration, device type, vendor/device IDs, API/driver versions, queue capabilities and selected extensions.
             - Existing NSP/PFS0, NRO, NSO and user key-file inspection/parsing components; NCA header/key-area decryption; bounded random-access and streaming AES-CTR section decryption in the native core.
+            - Expanded Vulkan diagnostics: physical-device limits, memory heaps, RGBA8 format capabilities and a basic host-visible transfer-fill timing test.
 
             Important limitations:
             - This is a debug-signed preview APK, not a production-signed release.
-            - The APK has not yet been validated on a physical OPPO Find X9 Ultra / Adreno 840 device.
-            - Vulkan diagnostics report what Android's system Vulkan loader exposes; no Turnip or Linux GPU passthrough is claimed.
+            - The Vulkan transfer diagnostic has not yet been run on a physical OPPO Find X9 Ultra / Adreno 840 device.
+            - Vulkan diagnostics report what Android's system Vulkan loader exposes; The transfer timing is not shader compute throughput or dedicated VRAM bandwidth. No Turnip or Linux GPU passthrough is claimed.
             - The minimal Arch ARM64 userspace/runtime manager is not yet implemented.
             - This build is not a functional Nintendo Switch game emulator. It does not boot games, parse/extract complete filesystem contents, or execute NSP/NCA content. It does not include Nintendo firmware, keys or game images.
 
             Install only for development/testing. Import only content and keys you are legally entitled to use.
           files: |
-            Sweatch-v0.6.0-android-arm64-debug.apk
-            Sweatch-v0.6.0-source.tar.gz
-            Sweatch-v0.6.0-SHA256SUMS.txt
+            Sweatch-v0.7.0-android-arm64-debug.apk
+            Sweatch-v0.7.0-source.tar.gz
+            Sweatch-v0.7.0-SHA256SUMS.txt
