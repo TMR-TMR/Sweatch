@@ -30,12 +30,13 @@ internal class LinuxRuntimeManager(context: Context) {
         val rootfsShell = File(rootfs, "usr/bin/env")
         val loader = File(rootfs, "lib/ld-linux-aarch64.so.1")
         val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && loader.isFile
-        val prootReady = isArm64Elf(proot) && proot.canExecute()
+        val talloc = File(appContext.applicationInfo.nativeLibraryDir, "libtalloc.so")
+        val prootReady = isArm64Elf(proot) && proot.canExecute() && talloc.isFile
         val details = buildString {
             append("Rootfs: ")
             append(if (rootfsReady) "похоже на AArch64 Linux" else "не установлен или неполный")
             append("\nPRoot: ")
-            append(if (prootReady) "найден" else "не включён в APK")
+            append(if (prootReady) "найден вместе с libtalloc" else "не включён в APK или отсутствует libtalloc.so")
             append("\nПуть PRoot: ")
             append(proot.absolutePath)
             if (rootfs.isDirectory && !rootfsReady) {
@@ -87,6 +88,7 @@ internal class LinuxRuntimeManager(context: Context) {
                 environment()["HOME"] = "/root"
                 environment()["PATH"] = "/usr/bin:/bin"
                 environment()["LANG"] = "C"
+                environment()["LD_LIBRARY_PATH"] = appContext.applicationInfo.nativeLibraryDir
             }
             .start()
 
