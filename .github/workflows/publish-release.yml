@@ -42,20 +42,20 @@ jobs:
       - name: Assemble release APK
         run: gradle :app:assembleDebug --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.8.12-android-arm64-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.8.13-android-arm64-debug.apk
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.8.12
-          name: Sweatch v0.8.12 — Linux Runtime Fix
+          tag_name: v0.8.13
+          name: Sweatch v0.8.13 — Android PRoot Loader Fix
           prerelease: true
           generate_release_notes: false
           body: |
             Experimental Android ARM64 build with the first app-side Linux Runtime / PRoot integration.
 
-            **Fix:** statically links talloc and supplies the Android `rep_memset_explicit` compatibility function, avoiding a separate Bionic-loaded talloc shared library. Device validation is still required. This is not yet a Nintendo Switch game-running release.
+            **Fix:** ships PRoot's freestanding guest ELF loader in the installed native library directory, avoiding runtime execution of a temporary loader from app cache. Device validation is still required. This is not yet a Nintendo Switch game-running release.
 
             No Nintendo Switch firmware, keys, or game files are included.
-          files: Sweatch-v0.8.12-android-arm64-debug.apk
+          files: Sweatch-v0.8.13-android-arm64-debug.apk
           fail_on_unmatched_files: true
           overwrite_files: true
