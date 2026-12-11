@@ -201,7 +201,7 @@ class MainActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(22), dp(22), dp(30))
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         page.addView(label("SWEATCH  /  VIRTUAL CONSOLE", 10f))
         page.addView(spacer(12))
@@ -279,7 +279,11 @@ class MainActivity : Activity() {
     }
 
     private fun setupScreen() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("Подключим\\nтвою библиотеку", "Выбери папку с файлами игр и добавь ключи, которыми имеешь право пользоваться.")
         p.addView(spacer(20))
         p.addView(label("01  /  ПАПКА С ИГРАМИ"))
@@ -334,7 +338,11 @@ class MainActivity : Activity() {
     }
 
     private fun profileScreen() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("Настроим\\nпод тебя", "Выбери имя профиля и внешний вид Sweatch. Эти параметры можно поменять позже.")
         p.addView(spacer(24))
         p.addView(label("ИМЯ ПРОФИЛЯ"))
@@ -385,7 +393,11 @@ class MainActivity : Activity() {
 
     private fun libraryScreen() {
         if (games.isEmpty()) scanGames()
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("Мои игры", "Твоя коллекция в одном месте.")
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -435,7 +447,11 @@ class MainActivity : Activity() {
     }
 
     private fun settingsScreen() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("Настройки", "Параметры Sweatch и инструменты диагностики.")
         p.addView(spacer(22))
         p.addView(selectionCard("Библиотека и профиль", "Папка игр, ключи и оформление приложения.", "Открыть настройки  →") {
@@ -452,7 +468,11 @@ class MainActivity : Activity() {
     }
 
     private fun logsScreen() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("Журнал", "События сохраняются на устройстве между запусками. Если приложение закроется во время установки, открой этот экран после повторного запуска.")
         p.addView(spacer(16))
         val logView = text(SweatchLog.read(this), 11f, 0xFFD4E0EF.toInt()).apply {
@@ -481,7 +501,11 @@ class MainActivity : Activity() {
         mount(scroll)
     }
     private fun linuxRuntimeScreen() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("Linux Runtime", "Гибридная среда Android + Linux ARM64. Android остаётся владельцем GPU, аудио, ввода и жизненного цикла.")
         val report = linuxRuntime.inspect()
         p.addView(spacer(18))
@@ -562,7 +586,11 @@ class MainActivity : Activity() {
     }
 
     private fun gpuScreen() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("GPU / Vulkan", "Сведения о Vulkan, которые сообщает системный Android-драйвер. Проверка не меняет системные драйверы и не требует root.")
         p.addView(spacer(18))
         val report = try {
@@ -588,7 +616,11 @@ class MainActivity : Activity() {
     }
 
     private fun gpuDiagnosticsScreen() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         val p = page("Расширенная диагностика", "Проверка лимитов устройства, доступных memory heaps, формата RGBA8 и базовой операции GPU transfer.")
         p.addView(spacer(18))
         val report = try {
