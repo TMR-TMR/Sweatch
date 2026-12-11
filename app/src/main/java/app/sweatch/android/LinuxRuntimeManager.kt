@@ -61,6 +61,20 @@ internal class LinuxRuntimeManager(context: Context) {
         return Status(rootfsReady, prootReady, "arm64-v8a", details)
     }
 
+    /** Report the exact host-side access checks PRoot performs before loading a guest ELF. */
+    private fun describeExecPath(file: File): String {
+        val canonical = runCatching { file.canonicalPath }.getOrElse { "error: ${it.message}" }
+        val symlink = runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
+        val chain = generateSequence(file.absoluteFile) { it.parentFile }.toList().asReversed()
+        val entries = chain.map { item ->
+            val mode = runCatching { Os.stat(item.absolutePath).st_mode and 0x1ff }.getOrNull()
+            val xOk = runCatching { Os.access(item.absolutePath, android.system.OsConstants.X_OK); true }
+                .getOrElse { false }
+            "${item.absolutePath}: exists=${item.exists()}, dir=${item.isDirectory}, mode=${mode?.toString(8) ?: "unavailable"}, X_OK=$xOk"
+        }
+        return "canonical=$canonical, symlink=$symlink, canExecute=${file.canExecute()}\n" +
+            entries.joinToString("\n")
+    }
     private fun isArm64Elf(file: File): Boolean {
         if (!file.isFile || file.length() < 20) return false
         return try {
@@ -188,7 +202,10 @@ internal class LinuxRuntimeManager(context: Context) {
         return CommandResult(
             guest.exitCode,
             guest.stdout,
-            "PRoot preflight: OK (${preflight.stdout.trim()})\n" + guest.stderr
+            "PRoot preflight: OK (${preflight.stdout.trim()})\n" +
+                "Host-side executable access diagnostics:\n/usr/bin/env:\n" +
+                describeExecPath(rootfsShell) + "\nDynamic loader:\n" +
+                describeExecPath(activeLoader) + "\n" + guest.stderr
         )
     }
 }
