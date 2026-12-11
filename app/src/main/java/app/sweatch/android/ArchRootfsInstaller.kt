@@ -27,7 +27,10 @@ internal class ArchRootfsInstaller(context: Context) {
     private val runtimeDir = File(app.filesDir, "runtime")
     private val destination = File(runtimeDir, "arch-arm64")
     private val fingerprint = "68B3537F39A313B3E574D06777193F152BDBE6A6"
-    private val archiveUrl = "https://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+    // The official Arch Linux ARM download endpoint has a TLS certificate that does not cover
+    // os.archlinuxarm.org. Use its documented HTTP URL; the archive is authenticated below
+    // against the pinned Arch Linux ARM OpenPGP signing-key fingerprint before extraction.
+    private val archiveUrl = "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
     private val signatureUrl = "$archiveUrl.sig"
     private val keyUrl = "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint"
     private val maxDownload = 3L * 1024 * 1024 * 1024
@@ -135,12 +138,12 @@ internal class ArchRootfsInstaller(context: Context) {
             factory = PGPObjectFactory(packet.dataStream, JcaKeyFingerprintCalculator())
             packet = factory.nextObject()
         }
-        val signatures = packet as? PGPSignatureList ?: error("Неподдерживаемый формат PGP-подписи")
-        var sig: PGPSignature? = null
-        for (index in 0 until signatures.size()) {
-            val candidate = signatures.get(index)
-            if (candidate.keyID == trustedKey.keyID) { sig = candidate; break }
+        val candidates: List<PGPSignature> = when (packet) {
+            is PGPSignatureList -> (0 until packet.size()).map { packet.get(it) }
+            is PGPSignature -> listOf(packet)
+            else -> error("Неподдерживаемый формат PGP-подписи")
         }
+        val sig = candidates.firstOrNull { it.keyID == trustedKey.keyID }
         val verifiedSignature = sig ?: throw SecurityException("Подпись создана другим ключом")
         verifiedSignature.init(JcaPGPContentVerifierBuilderProvider().setProvider("BC"), trustedKey)
         FileInputStream(data).use { input ->
