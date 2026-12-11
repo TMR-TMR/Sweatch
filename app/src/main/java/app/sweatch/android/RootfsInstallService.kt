@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Keeps the rootfs installer alive while the Activity is backgrounded or the screen is off. */
@@ -17,6 +18,8 @@ internal class RootfsInstallService : Service() {
     private val running = AtomicBoolean(false)
     private var wakeLock: PowerManager.WakeLock? = null
     private lateinit var notificationManager: NotificationManager
+    private var lastProgressStage: String? = null
+    private var lastProgressAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -65,6 +68,14 @@ internal class RootfsInstallService : Service() {
     }
 
     private fun publish(stage: String, message: String, percent: Int) {
+        // Stream callbacks may arrive every 128 KiB. Throttle UI and notification
+        // updates to avoid flooding Android while extracting a multi-gigabyte tar.
+        val now = SystemClock.elapsedRealtime()
+        val stageChanged = stage != lastProgressStage
+        val terminal = stage == "done" || stage == "error"
+        if (!stageChanged && !terminal && now - lastProgressAt < 1_000L) return
+        lastProgressStage = stage
+        lastProgressAt = now
         prefs.edit().putString("stage", stage).putString("message", message)
             .putInt("percent", percent).apply()
         notificationManager.notify(NOTIFICATION_ID, buildNotification(message, percent))
