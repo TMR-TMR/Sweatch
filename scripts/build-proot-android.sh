@@ -54,8 +54,15 @@ Checking for HAVE_SHARED_MMAP: OK
 Checking for HAVE_MREMAP: OK
 Checking for HAVE_INCOHERENT_MMAP: OK
 ANSWERS
-  CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="-O2 -fPIC" \
-    ./configure --prefix="$TALLOC_PREFIX" --disable-rpath \
+  TOOLCHAIN_BIN="$WORK/toolchain-bin"
+  mkdir -p "$TOOLCHAIN_BIN"
+  printf '#!/usr/bin/env sh\nexec "%s" "$@"\n' "$CC" > "$TOOLCHAIN_BIN/gcc"
+  cp "$TOOLCHAIN_BIN/gcc" "$TOOLCHAIN_BIN/cc"
+  chmod 0755 "$TOOLCHAIN_BIN/gcc" "$TOOLCHAIN_BIN/cc"
+  export PATH="$TOOLCHAIN_BIN:$PATH"
+  export AR RANLIB
+  export CFLAGS="-O2 -fPIC"
+  ./configure --prefix="$TALLOC_PREFIX" --disable-rpath \
     --disable-python --cross-compile --cross-answers=cross-answers.txt
   make -j2
   cp bin/default/libtalloc.a "$TALLOC_PREFIX/lib/libtalloc.a"
