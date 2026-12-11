@@ -20,6 +20,7 @@ internal class RootfsInstallService : Service() {
     private lateinit var notificationManager: NotificationManager
     private var lastProgressStage: String? = null
     private var lastProgressAt = 0L
+    private var lastLogAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -40,7 +41,6 @@ internal class RootfsInstallService : Service() {
             Thread {
                 try {
                     ArchRootfsInstaller(this).install { s ->
-                        if (s.stage != lastProgressStage) SweatchLog.write(this, "Установка rootfs: этап ${s.stage} — ${s.message}")
                         publish(s.stage, s.message, s.percent ?: -1)
                     }
                     SweatchLog.write(this, "Установка rootfs завершена успешно")
@@ -86,7 +86,10 @@ internal class RootfsInstallService : Service() {
         if (!stageChanged && !terminal && now - lastProgressAt < 1_000L) return
         lastProgressStage = stage
         lastProgressAt = now
-        if (stageChanged || terminal) SweatchLog.write(this, "Rootfs [$stage] $message ${if (percent >= 0) "($percent%)" else ""}")
+        if (stageChanged || terminal || now - lastLogAt >= 15_000L) {
+            SweatchLog.write(this, "Rootfs [$stage] $message ${if (percent >= 0) "($percent%)" else ""}")
+            lastLogAt = now
+        }
         prefs.edit().putString("stage", stage).putString("message", message)
             .putInt("percent", percent).apply()
         notificationManager.notify(NOTIFICATION_ID, buildNotification(message, percent))
