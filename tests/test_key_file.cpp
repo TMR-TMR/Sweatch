@@ -26,6 +26,11 @@ int main() {
     assert(parse_key_file("key=00112233445566778899aabbccddeeff\nkey=00112233445566778899aabbccddeeff\n",
                           KeyFileKind::Production, keys).error == KeyFileError::DuplicateName);
     assert(keys.entries.empty());
+    const std::string bom = "\xEF\xBB\xBF" "header_key=00112233445566778899aabbccddeeff\n";
+    result = parse_key_file(bom, KeyFileKind::Production, keys);
+    assert(result && find_key(keys, "header_key") != nullptr);
+    const std::string utf16_bom = "\xFF\xFE" "k";
+    assert(parse_key_file(utf16_bom, KeyFileKind::Production, keys).error == KeyFileError::UnsupportedEncoding);
     assert(parse_key_file("", KeyFileKind::Title, keys).error == KeyFileError::EmptyInput);
     clear_key_file(keys);
     assert(keys.entries.empty());
