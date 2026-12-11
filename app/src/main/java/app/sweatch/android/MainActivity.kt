@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     external fun nativeValidateKeyFile(data: ByteArray, titleFile: Boolean): String
     external fun nativeValidateKeySet(prodData: ByteArray, titleData: ByteArray): String
     external fun nativeProbeVulkan(): String
+    external fun nativeRunVulkanDiagnostics(): String
 
     // Called by JNI for one AES-128 ECB block. XTS composition remains in the audited core.
     @Suppress("unused")
@@ -168,6 +169,7 @@ class MainActivity : Activity() {
             "setup" -> setupScreen()
             "profile" -> profileScreen()
             "gpu" -> gpuScreen()
+            "gpu-diagnostics" -> gpuDiagnosticsScreen()
             else -> libraryScreen()
         }
         if (animate) {
@@ -383,8 +385,34 @@ class MainActivity : Activity() {
         })
         p.addView(spacer(14))
         p.addView(text("Важно: наличие Vulkan API само по себе не доказывает аппаратный рендеринг. Sweatch отдельно показывает тип физического устройства; CPU device помечается как software. KGSL/Turnip пока не включаются и не подменяют системный драйвер.", 12f, 0xFFB9C8DC.toInt()))
+        p.addView(spacer(14))
+        p.addView(button("Расширенная диагностика и тест GPU  →", true) {
+            showScreen("gpu-diagnostics")
+        })
         p.addView(spacer(18))
         p.addView(button("Назад к библиотеке", false) { showScreen("library") })
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun gpuDiagnosticsScreen() {
+        val scroll = ScrollView(this)
+        val p = page("Расширенная диагностика", "Проверка лимитов устройства, доступных memory heaps, формата RGBA8 и базовой операции GPU transfer.")
+        p.addView(spacer(18))
+        val report = try {
+            nativeRunVulkanDiagnostics()
+        } catch (e: UnsatisfiedLinkError) {
+            "Vulkan diagnostics недоступна: ${e.message ?: "JNI symbol missing"}"
+        } catch (e: Exception) {
+            "Ошибка диагностики: ${e.message ?: e.javaClass.simpleName}"
+        }
+        p.addView(selectionCard("Отчёт диагностики", report, "Запустить повторно  ↻") {
+            showScreen("gpu-diagnostics", false)
+        })
+        p.addView(spacer(14))
+        p.addView(text("Тест fill измеряет время отправки команды и ожидания fence для 8 MiB host-visible буфера. Это не пропускная способность выделенной видеопамяти и не тест вычислительных шейдеров. Результат зависит от системного драйвера и нагрузки устройства.", 12f, 0xFFB9C8DC.toInt()))
+        p.addView(spacer(18))
+        p.addView(button("Назад к Vulkan", false) { showScreen("gpu") })
         scroll.addView(p)
         mount(scroll)
     }
