@@ -18,7 +18,10 @@ TALLOC_SHA256="912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007"
 TALLOC_ARCHIVE="$WORK/talloc-${TALLOC_VERSION}.tar.gz"
 TALLOC_PREFIX="$WORK/talloc-install"
 
-mkdir -p "$WORK" "$TALLOC_PREFIX/include" "$TALLOC_PREFIX/lib"
+mkdir -p "$WORK"
+# Never reuse a possibly host-built or stale talloc library from a previous run.
+rm -rf "$WORK/talloc-src" "$TALLOC_PREFIX"
+mkdir -p "$TALLOC_PREFIX/include" "$TALLOC_PREFIX/lib"
 if [[ ! -f "$TALLOC_ARCHIVE" ]]; then
   curl --fail --location --retry 3 \
     "https://www.samba.org/ftp/talloc/talloc-${TALLOC_VERSION}.tar.gz" \
@@ -26,7 +29,7 @@ if [[ ! -f "$TALLOC_ARCHIVE" ]]; then
 fi
 echo "$TALLOC_SHA256  $TALLOC_ARCHIVE" | sha256sum --check -
 
-if [[ ! -f "$TALLOC_PREFIX/lib/libtalloc.so" ]]; then
+if true; then
   mkdir -p "$WORK/talloc-src"
   tar -xzf "$TALLOC_ARCHIVE" -C "$WORK/talloc-src" --strip-components=1
   cd "$WORK/talloc-src"
@@ -63,14 +66,25 @@ ANSWERS
   cp "$TOOLCHAIN_BIN/gcc" "$TOOLCHAIN_BIN/cc"
   chmod 0755 "$TOOLCHAIN_BIN/gcc" "$TOOLCHAIN_BIN/cc"
   export PATH="$TOOLCHAIN_BIN:$PATH"
-  export AR RANLIB
+  # Waf's configure script reads CC from the environment, not from PATH alone.
+  # Without this export it silently selects the runner's host gcc (x86_64).
+  export CC AR RANLIB
   export CFLAGS="-O2 -fPIC"
   ./configure --prefix="$TALLOC_PREFIX" --disable-rpath \
     --disable-python --cross-compile --cross-answers=cross-answers.txt
   make -j2
+  test -f bin/default/libtalloc.so
+  "$NDK_BIN/llvm-readelf" -h bin/default/libtalloc.so | grep -q 'Machine:.*AArch64' || {
+    echo "ERROR: libtalloc was not cross-compiled for Android ARM64" >&2
+    "$NDK_BIN/llvm-readelf" -h bin/default/libtalloc.so >&2 || true
+    exit 1
+  }
   cp -L bin/default/libtalloc.so "$TALLOC_PREFIX/lib/libtalloc.so"
   find . -maxdepth 2 -name talloc.h -exec cp {} "$TALLOC_PREFIX/include/talloc.h" \;
 fi
+
+# Fail before building PRoot if the dependency ABI is wrong.
+"$NDK_BIN/llvm-readelf" -h "$TALLOC_PREFIX/lib/libtalloc.so" | grep -q 'Machine:.*AArch64'
 
 cd "$ROOT_DIR/engine/proot/src"
 # Keep Android libc headers out of the freestanding loader translation unit.
