@@ -411,8 +411,8 @@ class MainActivity : Activity() {
         p.addView(installProgressCard)
         p.addView(spacer(12))
 
-        val installButton = button("Установить Linux ARM64  ↓", true) {
-            installButton@ run {
+        lateinit var installButton: TextView
+        installButton = button("Установить Linux ARM64  ↓", true) {
                 installProgressCard.visibility = View.VISIBLE
                 progressTitle.text = "Загрузка Arch Linux ARM64"
                 progressDetail.text = "Поиск доступного зеркала…"
@@ -455,7 +455,6 @@ class MainActivity : Activity() {
                         statusDialog(message)
                     }
                 }.start()
-            }
         }
         p.addView(installButton)
         p.addView(spacer(12))
