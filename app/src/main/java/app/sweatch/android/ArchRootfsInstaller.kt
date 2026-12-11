@@ -108,7 +108,7 @@ internal class ArchRootfsInstaller(context: Context) {
                 0
             ))
             try {
-                download("$base$archivePath", file) { got, total ->
+                val finalUrl = download("$base$archivePath", file) { got, total ->
                     val percent = if (total > 0) ((got * 100L) / total).toInt().coerceIn(0, 100) else null
                     val suffix = if (total > 0) " / ${human(total)}" else ""
                     progress(RootfsInstallProgress(
@@ -117,7 +117,7 @@ internal class ArchRootfsInstaller(context: Context) {
                         percent
                     ))
                 }
-                return base
+                return finalUrl.removeSuffix(archivePath)
             } catch (e: Exception) {
                 file.delete()
                 failures += "$host: ${e.message ?: e.javaClass.simpleName}"
@@ -129,7 +129,7 @@ internal class ArchRootfsInstaller(context: Context) {
         )
     }
 
-    private fun download(url: String, file: File, progress: (Long, Long) -> Unit) {
+    private fun download(url: String, file: File, progress: (Long, Long) -> Unit): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 20_000
@@ -155,6 +155,7 @@ internal class ArchRootfsInstaller(context: Context) {
                 }
             }
             check(file.length() > 0)
+            return c.url.toString()
         } finally { c.disconnect() }
     }
 
