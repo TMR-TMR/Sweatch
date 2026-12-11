@@ -14,7 +14,7 @@ Sweatch is an Android-first application with a native Android execution path and
 
 ## Current repository status
 
-The current branch contains an early Android Switch research prototype: NRO/NSO/PFS0 inspection, key-file validation, partial AArch64 interpreter/MMU research, a Vulkan physical-device probe and an Android shell. It is not yet a playable Switch emulator.
+The current branch contains an early Android Switch research prototype: NRO/NSO/PFS0 inspection, key-file validation, partial AArch64 interpreter/MMU research, a Vulkan physical-device probe and an Android shell. The pinned Android Switch engine source (Lemon-Project) is tracked as a Git submodule under `engine/lemon`; its native core and Android surface/session bridge are **not yet wired into Sweatch**, so game launch is not functional yet.
 
 The active C++/Kotlin source, Android Gradle project, manifest/resources, CMake project and native tests now live in conventional repository-root paths. Android, native CI and release workflows build directly from the repository root; the historical v0.1.0 source archive is no longer used as a build scaffold. See:
 - [Hybrid architecture](docs/ARCHITECTURE-HYBRID.md)
