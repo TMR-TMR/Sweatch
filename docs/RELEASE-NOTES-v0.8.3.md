@@ -1,7 +1,7 @@
 # Sweatch v0.8.3 — Linux Runtime Preview
 
 - Fix Android cleartext policy for all official Arch Linux ARM mirror subdomains, including regional GeoIP redirect targets.
-- Start rootfs downloads through the Arch Linux ARM GeoIP mirror selector, then fall back across official regional mirrors if a host fails.
+- Start rootfs downloads through the documented os.archlinuxarm.org GeoIP rootfs endpoint, then fall back across official regional mirrors if a host fails.
 - Fetch the detached PGP signature from the exact mirror endpoint that served the archive; verify it against the pinned Arch Linux ARM signing-key fingerprint before extraction.
 - Add a live installation progress panel with download percentage when the server provides content length, transfer size, selected mirror, and indeterminate verification/extraction phases.
 - This remains an experimental Linux Runtime preview and is not yet a Nintendo Switch game-running release.
