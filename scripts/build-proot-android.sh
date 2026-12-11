@@ -73,7 +73,7 @@ fi
 cd "$ROOT_DIR/engine/proot/src"
 make clean || true
 make -j2 CC="$CC" STRIP="$STRIP" \
-  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
+  CPPFLAGS="-include string.h -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
   CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
   LDFLAGS="-L$TALLOC_PREFIX/lib -ltalloc -Wl,-z,noexecstack -pie"
 
