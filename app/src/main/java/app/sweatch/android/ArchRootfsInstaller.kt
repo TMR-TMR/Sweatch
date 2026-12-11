@@ -35,7 +35,7 @@ internal class ArchRootfsInstaller(context: Context) {
     // The archive is never extracted until its signature matches the pinned OpenPGP key.
     private val archivePath = "/os/ArchLinuxARM-aarch64-latest.tar.gz"
     private val mirrorHosts = listOf(
-        "mirror.archlinuxarm.org", "eu.mirror.archlinuxarm.org",
+        "os.archlinuxarm.org", "mirror.archlinuxarm.org", "eu.mirror.archlinuxarm.org",
         "nl.mirror.archlinuxarm.org", "de.mirror.archlinuxarm.org",
         "de3.mirror.archlinuxarm.org", "de4.mirror.archlinuxarm.org",
         "dk.mirror.archlinuxarm.org", "fr.mirror.archlinuxarm.org",
