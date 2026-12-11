@@ -916,18 +916,40 @@ class MainActivity : Activity() {
         }
         box.addView(text("Информация об образе", 20f, Color.WHITE, true))
         box.addView(spacer(12))
-        box.addView(text(message, 13f, 0xFFD4E0EF.toInt()))
-        box.addView(spacer(18))
-        box.addView(button("⧉  Скопировать весь лог", false) {
+
+        // Keep the diagnostic output in its own bounded viewport so action buttons
+        // remain visible even when PRoot emits a very long log.
+        val logScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setBackgroundColor(0x22101828)
+        }
+        val logText = text(message, 13f, 0xFFD4E0EF.toInt()).apply {
+            setTextIsSelectable(true)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        logScroll.addView(logText, ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        val logHeight = (resources.displayMetrics.heightPixels * 0.52f).toInt()
+        box.addView(logScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, logHeight
+        ))
+        box.addView(spacer(14))
+        box.addView(button("⧉  Скопировать весь лог", true) {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("Sweatch diagnostic log", message))
             Toast.makeText(this, "Весь лог скопирован", Toast.LENGTH_SHORT).show()
         })
         box.addView(spacer(8))
-        box.addView(button("Закрыть", true) { dialog.dismiss() })
+        box.addView(button("Закрыть", false) { dialog.dismiss() })
         dialog.setContentView(box)
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show()
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.88f).toInt(), -2)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.90f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
     }
 }
