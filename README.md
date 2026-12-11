@@ -40,6 +40,8 @@ If Sweatch is already cloned without submodules, run `git submodule update --ini
 
 No Nintendo firmware, keys, game images or proprietary SDK components are included. Users must supply only materials they are legally entitled to use. Sweatch is independent and is not affiliated with Nintendo.
 
-## Experimental Linux Runtime diagnostics
+## Linux Runtime milestone (v0.9.0)
 
-The v0.8.11 prerelease includes staged Android ARM64 checks for native ELF execution, `libtalloc`, and PRoot startup. Device validation is still required; this build does not yet run Nintendo Switch games.
+Sweatch has reached its first verified ARM64 Linux userspace entry on Android: PRoot starts, /usr/bin/env executes, the Linux dynamic loader resolves, and uname -m returns aarch64 with exit code 0 on the reference device. This is an early userspace milestone, not yet a complete general-purpose Linux environment. Interactive shell/session lifecycle, robust package installation, filesystem integration, networking validation and graphics interoperability remain in progress. Nintendo Switch game launching is not yet functional.
+
+See [Linux Runtime roadmap](docs/ROADMAP-LINUX-RUNTIME.md) for the next implementation sequence.
