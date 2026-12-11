@@ -112,6 +112,15 @@ OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUTPUT"
 install -m 0755 proot "$OUTPUT/libproot.so"
 install -m 0644 "$TALLOC_PREFIX/lib/libtalloc.so" "$OUTPUT/libtalloc.so"
+
+# Package tiny executables to isolate Android exec, Bionic loading, and talloc
+# from PRoot's own startup. These are diagnostic helpers, not runtime engines.
+"$CC" -O2 -fPIE -fno-omit-frame-pointer "$ROOT_DIR/scripts/proot-native-probe.c" -pie -o "$OUTPUT/libnativeprobe.so"
+"$CC" -O2 -fPIE -fno-omit-frame-pointer -I"$TALLOC_PREFIX/include" \
+  "$ROOT_DIR/scripts/proot-talloc-probe.c" -L"$TALLOC_PREFIX/lib" -ltalloc -pie \
+  -o "$OUTPUT/libtallocprobe.so"
+patchelf --replace-needed libtalloc.so.2 libtalloc.so "$OUTPUT/libtallocprobe.so"
+
 file "$OUTPUT/libproot.so"
 "$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
 "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
