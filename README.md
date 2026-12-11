@@ -39,3 +39,7 @@ If Sweatch is already cloned without submodules, run `git submodule update --ini
 - Android ARM64 debug APK: `gradle :app:assembleDebug` (requires Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1).
 
 No Nintendo firmware, keys, game images or proprietary SDK components are included. Users must supply only materials they are legally entitled to use. Sweatch is independent and is not affiliated with Nintendo.
+
+## Experimental Linux Runtime diagnostics
+
+The v0.8.11 prerelease includes staged Android ARM64 checks for native ELF execution, `libtalloc`, and PRoot startup. Device validation is still required; this build does not yet run Nintendo Switch games.
