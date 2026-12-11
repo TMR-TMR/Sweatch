@@ -886,6 +886,12 @@ class MainActivity : Activity() {
         box.addView(spacer(12))
         box.addView(text(message, 13f, 0xFFD4E0EF.toInt()))
         box.addView(spacer(18))
+        box.addView(button("⧉  Скопировать весь лог", false) {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Sweatch diagnostic log", message))
+            Toast.makeText(this, "Весь лог скопирован", Toast.LENGTH_SHORT).show()
+        })
+        box.addView(spacer(8))
         box.addView(button("Закрыть", true) { dialog.dismiss() })
         dialog.setContentView(box)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
