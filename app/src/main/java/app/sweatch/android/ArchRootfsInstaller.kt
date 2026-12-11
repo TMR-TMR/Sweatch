@@ -247,7 +247,10 @@ internal class ArchRootfsInstaller(context: Context) {
     }
 
     private fun extract(archive: File, stage: File, progress: (Long) -> Unit) {
-        val base = stage.canonicalFile.toPath()
+        // Use the same lexical absolute path basis as ensureNoSymlinkParents().
+        // canonicalFile may resolve Android's /data/user/0 -> /data/data alias,
+        // while parent.toAbsolutePath() does not, causing valid paths to fail.
+        val base = stage.toPath().toAbsolutePath().normalize()
         var expanded = 0L
         var entries = 0
         TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { tar ->
@@ -259,7 +262,10 @@ internal class ArchRootfsInstaller(context: Context) {
                 val out = File(stage, rel)
                 val parent = out.parentFile ?: stage
                 ensureNoSymlinkParents(stage, parent)
-                check(parent.toPath().toAbsolutePath().normalize().startsWith(base))
+                val parentPath = parent.toPath().toAbsolutePath().normalize()
+                check(parentPath.startsWith(base)) {
+                    "Путь записи вышел за пределы staging: entry=${e.name}, parent=$parentPath, base=$base"
+                }
                 when {
                     e.isDirectory -> {
                         if (!out.exists()) check(out.mkdirs())
