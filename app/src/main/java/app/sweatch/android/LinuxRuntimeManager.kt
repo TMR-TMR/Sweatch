@@ -219,7 +219,8 @@ internal class LinuxRuntimeManager(context: Context) {
             "PRoot preflight: OK (${preflight.stdout.trim()})\n" +
                 "Host-side executable access diagnostics:\n/usr/bin/env:\n" +
                 describeExecPath(rootfsShell) + "\nDynamic loader:\n" +
-                describeExecPath(activeLoader) + "\n" + guest.stderr
+                describeExecPath(activeLoader) + "\nPRoot guest loader:\n" +
+                describeExecPath(prootLoader) + "\n" + guest.stderr
         )
     }
 }
