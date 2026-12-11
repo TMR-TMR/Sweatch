@@ -33,15 +33,25 @@ internal class RootfsInstallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_START && running.compareAndSet(false, true)) {
+            SweatchLog.write(this, "Установка rootfs: запуск службы")
             prefs.edit().putBoolean("running", true).apply()
             startForeground(NOTIFICATION_ID, buildNotification("Подготовка загрузки…", -1))
             acquireWakeLock()
             Thread {
                 try {
-                    ArchRootfsInstaller(this).install { s -> publish(s.stage, s.message, s.percent ?: -1) }
+                    ArchRootfsInstaller(this).install { s ->
+                        if (s.stage != lastProgressStage) SweatchLog.write(this, "Установка rootfs: этап ${s.stage} — ${s.message}")
+                        publish(s.stage, s.message, s.percent ?: -1)
+                    }
+                    SweatchLog.write(this, "Установка rootfs завершена успешно")
                     publish("done", "Arch Linux ARM64 установлен. Можно запускать Linux smoke test.", 100)
                 } catch (e: Exception) {
+                    SweatchLog.write(this, "Установка rootfs завершилась ошибкой", e)
                     publish("error", "Установка не завершена: ${e.message ?: e.javaClass.simpleName}", -1)
+                } catch (t: Throwable) {
+                    SweatchLog.write(this, "Критическая ошибка во время установки rootfs", t)
+                    publish("error", "Критическая ошибка: ${t.javaClass.simpleName}: ${t.message ?: "без описания"}", -1)
+                    throw t
                 } finally {
                     releaseWakeLock()
                     running.set(false)
@@ -76,6 +86,7 @@ internal class RootfsInstallService : Service() {
         if (!stageChanged && !terminal && now - lastProgressAt < 1_000L) return
         lastProgressStage = stage
         lastProgressAt = now
+        if (stageChanged || terminal) SweatchLog.write(this, "Rootfs [$stage] $message ${if (percent >= 0) "($percent%)" else ""}")
         prefs.edit().putString("stage", stage).putString("message", message)
             .putInt("percent", percent).apply()
         notificationManager.notify(NOTIFICATION_ID, buildNotification(message, percent))
