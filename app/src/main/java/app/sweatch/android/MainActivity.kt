@@ -90,6 +90,19 @@ class MainActivity : Activity() {
 
     private data class GameEntry(val name: String, val uri: Uri, val extension: String)
 
+    private fun launchNexium() {
+        val engineLibrary = java.io.File(applicationInfo.nativeLibraryDir, "libnexium_android.so")
+        if (!engineLibrary.isFile) {
+            statusDialog("NeXium ещё не включён в эту сборку. Сначала собери Android ARM64 engine через CI.")
+            return
+        }
+        runCatching {
+            startActivity(Intent(this, android.app.NativeActivity::class.java))
+        }.onFailure { error ->
+            statusDialog("Не удалось открыть NeXium: ${error.message ?: "неизвестная ошибка"}")
+        }
+    }
+
     external fun nativeInspectNro(data: ByteArray): String
     external fun nativeInspectNsp(data: ByteArray): String
     external fun nativeInspectNso(data: ByteArray): String
@@ -412,6 +425,8 @@ class MainActivity : Activity() {
         p.addView(button("Диагностика GPU / Vulkan  ↗", false) { showScreen("gpu") })
         p.addView(spacer(10))
         p.addView(button("Linux Runtime / Bridge  ↗", false) { showScreen("linux-runtime") })
+        p.addView(spacer(10))
+        p.addView(button("NeXium — Switch Engine (эксперимент)  ↗", true) { launchNexium() })
         p.addView(spacer(20))
         val folder = prefs.getString("games_folder_uri", null)
         if (folder == null) {
