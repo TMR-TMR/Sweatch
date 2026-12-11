@@ -71,9 +71,17 @@ ANSWERS
 fi
 
 cd "$ROOT_DIR/engine/proot/src"
+# Keep Android libc headers out of the freestanding loader translation unit.
+# The ashmem extension uses strcmp/memset and needs its own declarations.
+ASHMEM_SOURCE="$ROOT_DIR/engine/proot/src/extension/ashmem_memfd/ashmem_memfd.c"
+LOADER_SOURCE="$ROOT_DIR/engine/proot/src/loader/loader.c"
+grep -q '^#include <string.h>' "$ASHMEM_SOURCE" || sed -i '/^#include <stdlib.h>/a #include <string.h>' "$ASHMEM_SOURCE"
+# Android's string.h declares basename(char *); PRoot's loader has a
+# different address-based helper, so give the local helper a private name.
+sed -i 's/\<basename\>/proot_loader_basename/g' "$LOADER_SOURCE"
 make clean || true
 make -j2 CC="$CC" STRIP="$STRIP" \
-  CPPFLAGS="-include string.h -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
+  CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -DVERSION=\\\"5.1.107-sweatch\\\" -I. -I$ROOT_DIR/engine/proot/src -I$TALLOC_PREFIX/include" \
   CFLAGS="-O2 -fPIE -fno-omit-frame-pointer" \
   LDFLAGS="-L$TALLOC_PREFIX/lib -ltalloc -Wl,-z,noexecstack -pie"
 
