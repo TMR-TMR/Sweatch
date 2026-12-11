@@ -17,6 +17,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
       - name: Locate Android SDK tools
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
@@ -27,14 +30,18 @@ jobs:
         run: |
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-      - name: Install ELF dependency patcher
-        run: sudo apt-get update && sudo apt-get install -y patchelf
-      - name: Initialize PRoot source
-        run: git submodule update --init engine/proot
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y patchelf libboost-dev
       - name: Build Android ARM64 PRoot runtime
         env:
           ANDROID_API_LEVEL: '26'
-        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash scripts/build-proot-android.sh
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: bash scripts/build-proot-android.sh
+      - name: Build and stage NeXium Android ARM64 engine
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: bash scripts/build-nexium-android.sh
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
