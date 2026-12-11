@@ -4,3 +4,6 @@
 [submodule "engine/proot"]
 	path = engine/proot
 	url = https://github.com/termux/proot.git
+[submodule "engine/nexium"]
+	path = engine/nexium
+	url = https://github.com/nexium-emu/nexium.git
