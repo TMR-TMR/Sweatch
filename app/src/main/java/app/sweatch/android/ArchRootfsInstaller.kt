@@ -54,18 +54,39 @@ internal class ArchRootfsInstaller(context: Context) {
         check(runtimeDir.mkdirs() || runtimeDir.isDirectory)
         val work = File(runtimeDir, "install-${System.currentTimeMillis()}")
         check(work.mkdirs())
-        val archive = File(work, "rootfs.tar.gz")
-        val signature = File(work, "rootfs.tar.gz.sig")
+        // Keep the downloaded archive/signature pair across installer retries.
+        // A missing runtime dependency must not force another ~800 MiB download.
+        val archive = File(runtimeDir, "rootfs-pending.tar.gz")
+        val signature = File(runtimeDir, "rootfs-pending.tar.gz.sig")
+        val cacheMarker = File(runtimeDir, "rootfs-pending.complete")
         val staging = File(runtimeDir, "arch-arm64.staging")
         try {
-            progress(RootfsInstallProgress("download", "Подключение к ближайшему зеркалу…", 0))
-            val selectedMirror = downloadFromMirrors(archive, progress)
-            progress(RootfsInstallProgress("signature", "Загрузка подписи с того же зеркала…", null))
-            download("$selectedMirror$archivePath.sig", signature) { got, total ->
-                progress(RootfsInstallProgress("signature", "Загрузка PGP-подписи: ${human(got)}", null))
+            val cachedPair = cacheMarker.isFile && archive.isFile && archive.length() > 0 &&
+                signature.isFile && signature.length() > 0
+            if (cachedPair) {
+                progress(RootfsInstallProgress("download", "Используется ранее скачанный архив (" + human(archive.length()) + ")", 100))
+            } else {
+                archive.delete()
+                signature.delete()
+                cacheMarker.delete()
+                progress(RootfsInstallProgress("download", "Подключение к ближайшему зеркалу…", 0))
+                val selectedMirror = downloadFromMirrors(archive, progress)
+                progress(RootfsInstallProgress("signature", "Загрузка подписи с того же зеркала…", null))
+                download("$selectedMirror$archivePath.sig", signature) { got, total ->
+                    progress(RootfsInstallProgress("signature", "Загрузка PGP-подписи: " + human(got), null))
+                }
+                check(archive.length() > 0 && signature.length() > 0) { "Архив или PGP-подпись пусты" }
+                cacheMarker.writeText("download complete")
             }
             progress(RootfsInstallProgress("verify", "Проверка PGP-подписи…", null))
-            verifySignature(archive, signature)
+            try {
+                verifySignature(archive, signature)
+            } catch (e: SecurityException) {
+                archive.delete()
+                signature.delete()
+                cacheMarker.delete()
+                throw e
+            }
             progress(RootfsInstallProgress("extract", "Подпись подтверждена. Распаковка rootfs…", null))
             deleteTree(staging)
             check(staging.mkdirs())
@@ -84,6 +105,9 @@ internal class ArchRootfsInstaller(context: Context) {
                 error("Не удалось активировать новый rootfs")
             }
             deleteTree(backup)
+            archive.delete()
+            signature.delete()
+            cacheMarker.delete()
             progress(RootfsInstallProgress("done", "Arch Linux ARM64 установлен", 100))
         } catch (e: Exception) {
             deleteTree(staging)
