@@ -3,6 +3,6 @@
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">os.archlinuxarm.org</domain>
-        <domain includeSubdomains="false">va.us.mirror.archlinuxarm.org</domain>
+        <domain includeSubdomains="true">mirror.archlinuxarm.org</domain>
     </domain-config>
 </network-security-config>
