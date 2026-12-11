@@ -22,6 +22,17 @@ The active C++/Kotlin source, Android Gradle project, manifest/resources, CMake 
 - [Architecture decisions](docs/DECISIONS.md)
 - [Source migration notes](docs/SOURCE-MIGRATION.md)
 
+## Checkout engine source
+
+Clone with the pinned Switch engine source:
+
+```sh
+git clone --recurse-submodules https://github.com/TMR-TMR/Sweatch.git
+cd Sweatch
+```
+
+If Sweatch is already cloned without submodules, run `git submodule update --init --recursive`.
+
 ## Build
 
 - Native core: `cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure`
