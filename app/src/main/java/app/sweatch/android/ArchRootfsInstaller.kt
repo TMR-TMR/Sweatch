@@ -255,6 +255,7 @@ internal class ArchRootfsInstaller(context: Context) {
         val base = stage.toPath().toAbsolutePath().normalize()
         var expanded = 0L
         var entries = 0
+        val directoryModes = linkedMapOf<File, Int>()
         TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { tar ->
             while (true) {
                 val e = tar.nextTarEntry ?: break
@@ -272,6 +273,9 @@ internal class ArchRootfsInstaller(context: Context) {
                     e.isDirectory -> {
                         if (!out.exists()) check(out.mkdirs())
                         check(out.isDirectory && !java.nio.file.Files.isSymbolicLink(out.toPath()))
+                        // Apply directory modes only after extraction: restrictive modes
+                        // (for example /root = 0700) must not block later archive entries.
+                        directoryModes[out] = e.mode and 0x1ff
                     }
                     e.isSymbolicLink -> {
                         if (out.exists() || java.nio.file.Files.isSymbolicLink(out.toPath())) out.delete()
@@ -325,7 +329,10 @@ internal class ArchRootfsInstaller(context: Context) {
                             }
                             expanded += copied
                             val targetMode = Os.stat(target.absolutePath).st_mode and 0x1ff
-                            runCatching { Os.chmod(out.absolutePath, targetMode) }
+                            Os.chmod(out.absolutePath, targetMode)
+                            check((Os.stat(out.absolutePath).st_mode and 0x1ff) == targetMode) {
+                                "Не удалось сохранить права hardlink: $rel"
+                            }
                         }
                     }
                     e.isFile -> {
@@ -345,11 +352,55 @@ internal class ArchRootfsInstaller(context: Context) {
                             }
                             output.fd.sync()
                         }
-                        runCatching { Os.chmod(out.absolutePath, e.mode and 0x1ff) }
+                        Os.chmod(out.absolutePath, e.mode and 0x1ff)
+                        val actualMode = Os.stat(out.absolutePath).st_mode and 0x1ff
+                        check(actualMode == (e.mode and 0x1ff)) {
+                            "Не удалось сохранить права файла $rel: tar=${(e.mode and 0x1ff).toString(8)}, fs=${actualMode.toString(8)}"
+                        }
                     }
                     else -> Unit
                 }
             }
+        }
+        // Restore directory permissions after all children have been written.
+        directoryModes.entries.sortedByDescending { it.key.toPath().nameCount }.forEach { (dir, mode) ->
+            Os.chmod(dir.absolutePath, mode)
+            val actualMode = Os.stat(dir.absolutePath).st_mode and 0x1ff
+            check(actualMode == mode) {
+                "Не удалось сохранить права каталога ${dir.relativeTo(stage)}: tar=${mode.toString(8)}, fs=${actualMode.toString(8)}"
+            }
+        }
+        // Preserve executable/search bits for the first guest ELF and its loader.
+        val env = File(stage, "usr/bin/env")
+        ensureExecutable(env, "/usr/bin/env")
+        val loader = listOf(File(stage, "lib/ld-linux-aarch64.so.1"),
+            File(stage, "usr/lib/ld-linux-aarch64.so.1")).firstOrNull { it.isFile }
+            ?: error("В rootfs отсутствует AArch64 dynamic loader")
+        ensureExecutable(loader, loader.relativeTo(stage).invariantSeparatorsPath)
+        listOf(stage, File(stage, "usr"), File(stage, "usr/bin"), loader.parentFile).distinct().forEach { dir ->
+            val mode = Os.stat(dir.absolutePath).st_mode and 0x1ff
+            val searchable = mode or 0x49
+            if (searchable != mode) Os.chmod(dir.absolutePath, searchable)
+            check((Os.stat(dir.absolutePath).st_mode and 0x49) == 0x49) {
+                "Каталог rootfs недоступен для поиска: ${dir.relativeTo(stage)}"
+            }
+        }
+        check(env.canExecute()) {
+            "Файл /usr/bin/env не исполняемый после распаковки (mode=${(Os.stat(env.absolutePath).st_mode and 0x1ff).toString(8)})"
+        }
+        check(loader.canExecute()) {
+            "Dynamic loader не исполняемый после распаковки: ${loader.relativeTo(stage)}"
+        }
+    }
+
+    private fun ensureExecutable(file: File, guestPath: String) {
+        check(file.isFile) { "В rootfs отсутствует $guestPath" }
+        val mode = Os.stat(file.absolutePath).st_mode and 0x1ff
+        val executableMode = mode or 0x49
+        if (executableMode != mode) Os.chmod(file.absolutePath, executableMode)
+        val actual = Os.stat(file.absolutePath).st_mode and 0x1ff
+        check((actual and 0x49) == 0x49) {
+            "Не удалось выставить execute-биты для $guestPath: mode=${actual.toString(8)}"
         }
     }
 
