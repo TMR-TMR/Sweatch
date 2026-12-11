@@ -1,4 +1,4 @@
-name: Sweatch Android Preview Release
+name: Sweatch Android v0.6.0 Release
 on:
   push:
     branches: [ main ]
