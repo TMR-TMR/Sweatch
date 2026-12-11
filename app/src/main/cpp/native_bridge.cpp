@@ -12,6 +12,7 @@
 #include "sweatch/loader/nca_key_area.hpp"
 #include <string_view>
 #include "vulkan_probe.hpp"
+#include "vulkan_diagnostics.hpp"
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_app_sweatch_android_MainActivity_nativeInspectNro(JNIEnv* env, jobject, jbyteArray input) {
@@ -403,5 +404,12 @@ Java_app_sweatch_android_MainActivity_nativeInspectNca(
 extern "C" JNIEXPORT jstring JNICALL
 Java_app_sweatch_android_MainActivity_nativeProbeVulkan(JNIEnv* env, jobject) {
     const std::string report = sweatch::platform::probe_vulkan();
+    return env->NewStringUTF(report.c_str());
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_app_sweatch_android_MainActivity_nativeRunVulkanDiagnostics(JNIEnv* env, jobject) {
+    const std::string report = sweatch::platform::run_vulkan_diagnostics();
     return env->NewStringUTF(report.c_str());
 }
