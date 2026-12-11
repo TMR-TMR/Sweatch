@@ -72,50 +72,75 @@ internal class LinuxRuntimeManager(context: Context) {
         }
     }
 
-    /** Fixed smoke command; every argument is passed separately, never through a shell. */
+    /**
+     * Run a two-stage diagnostic: first verify that the Android linker can start
+     * the PRoot executable, then run the guest command with verbose PRoot tracing.
+     * This distinguishes a native PRoot crash from a crash in the guest rootfs.
+     */
     fun runSmokeTest(timeoutSeconds: Long = 8): CommandResult {
         val status = inspect()
         check(status.canLaunch) { "Linux Runtime не готов: ${status.details}" }
 
-        val command = listOf(
-            proot.absolutePath, "--kill-on-exit", "-0",
-            "-r", rootfs.absolutePath, "-w", "/", "/usr/bin/uname", "-m"
-        )
-        val process = ProcessBuilder(command)
-            .directory(appContext.filesDir)
-            .redirectErrorStream(false)
-            .apply {
-                environment().clear()
-                environment()["HOME"] = "/root"
-                environment()["PATH"] = "/usr/bin:/bin"
-                environment()["LANG"] = "C"
-                environment()["LD_LIBRARY_PATH"] = appContext.applicationInfo.nativeLibraryDir
-            }
-            .start()
+        fun execute(args: List<String>, timeout: Long): CommandResult {
+            val process = ProcessBuilder(listOf(proot.absolutePath) + args)
+                .directory(appContext.filesDir)
+                .redirectErrorStream(false)
+                .apply {
+                    environment().clear()
+                    environment()["HOME"] = "/root"
+                    environment()["PATH"] = "/usr/bin:/bin"
+                    environment()["LANG"] = "C"
+                    environment()["LD_LIBRARY_PATH"] = appContext.applicationInfo.nativeLibraryDir
+                }
+                .start()
 
-        val stdout = StringBuilder()
-        val stderr = StringBuilder()
-        fun drain(stream: java.io.InputStream, target: StringBuilder) {
-            stream.bufferedReader().useLines { lines ->
-                lines.forEach { line ->
-                    synchronized(target) {
-                        if (target.length < 16 * 1024) target.append(line).append('\n')
+            val stdout = StringBuilder()
+            val stderr = StringBuilder()
+            fun drain(stream: java.io.InputStream, target: StringBuilder) {
+                stream.bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        synchronized(target) {
+                            if (target.length < 16 * 1024) target.append(line).append('\\n')
+                        }
                     }
                 }
             }
-        }
-        val outReader = Thread { drain(process.inputStream, stdout) }.apply { start() }
-        val errReader = Thread { drain(process.errorStream, stderr) }.apply { start() }
+            val outReader = Thread { drain(process.inputStream, stdout) }.apply { start() }
+            val errReader = Thread { drain(process.errorStream, stderr) }.apply { start() }
 
-        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-            process.destroy()
-            if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()
-            outReader.join(500)
-            errReader.join(500)
-            throw IllegalStateException("Linux smoke test превысил лимит ${timeoutSeconds}s")
+            if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
+                process.destroy()
+                if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                outReader.join(500)
+                errReader.join(500)
+                throw IllegalStateException("Команда PRoot превысила лимит ${timeout}s")
+            }
+            outReader.join(1000)
+            errReader.join(1000)
+            return CommandResult(process.exitValue(), stdout.toString(), stderr.toString())
         }
-        outReader.join(1000)
-        errReader.join(1000)
-        return CommandResult(process.exitValue(), stdout.toString(), stderr.toString())
+
+        val preflight = execute(listOf("--version"), minOf(timeoutSeconds, 4))
+        if (preflight.exitCode != 0) {
+            return CommandResult(
+                preflight.exitCode,
+                preflight.stdout,
+                "PRoot не прошёл предварительный запуск (--version). Это сбой самого native PRoot, до запуска rootfs.\\n" +
+                    preflight.stderr
+            )
+        }
+
+        val guest = execute(
+            listOf(
+                "--verbose=9", "--kill-on-exit", "-0",
+                "-r", rootfs.absolutePath, "-w", "/", "/usr/bin/uname", "-m"
+            ),
+            timeoutSeconds
+        )
+        return CommandResult(
+            guest.exitCode,
+            guest.stdout,
+            "PRoot preflight: OK (${preflight.stdout.trim()})\\n" + guest.stderr
+        )
     }
 }
