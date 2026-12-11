@@ -1,6 +1,7 @@
 package app.sweatch.android
 
 import android.content.Context
+import android.system.Os
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -33,13 +34,22 @@ internal class LinuxRuntimeManager(context: Context) {
         val rootfsShell = File(rootfs, "usr/bin/env")
         val loader = File(rootfs, "lib/ld-linux-aarch64.so.1")
         val mergedUsrLoader = File(rootfs, "usr/lib/ld-linux-aarch64.so.1")
-        val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && (loader.exists() || mergedUsrLoader.isFile)
+        val activeLoader = if (loader.isFile) loader else mergedUsrLoader
+        val rootfsReady = rootfs.isDirectory && rootfsShell.isFile && rootfsShell.canExecute() &&
+            activeLoader.isFile && activeLoader.canExecute()
         val probesReady = isArm64Elf(nativeProbe) && nativeProbe.canExecute() &&
             isArm64Elf(tallocProbe) && tallocProbe.canExecute()
         val prootReady = isArm64Elf(proot) && proot.canExecute() && probesReady
         val details = buildString {
             append("Rootfs: ")
-            append(if (rootfsReady) "похоже на AArch64 Linux" else "не установлен или неполный")
+            append(if (rootfsReady) "AArch64 Linux, env и loader исполняемые" else "неполный или отсутствуют execute-права")
+            append("\n/usr/bin/env: ")
+            append(if (rootfsShell.isFile) {
+                val mode = runCatching { Os.stat(rootfsShell.absolutePath).st_mode and 0x1ff }.getOrNull()
+                "exists, canExecute=${rootfsShell.canExecute()}, mode=${mode?.toString(8) ?: "unknown"}"
+            } else "missing")
+            append("\nDynamic loader: ")
+            append(if (activeLoader.isFile) "exists, canExecute=${activeLoader.canExecute()}" else "missing")
             append("\nPRoot: ")
             append(if (prootReady) "найден со статически встроенным talloc и диагностическими пробами" else "неполный native payload (PRoot/talloc/probes)")
             append("\nПуть PRoot: ")
