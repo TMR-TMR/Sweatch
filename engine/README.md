@@ -9,9 +9,11 @@ Sweatch pins the Android-focused PRoot fork from Termux:
 - License: GPL-2.0
 - Purpose: unprivileged Linux rootfs path/identity compatibility via ptrace.
 
+The Android workflow builds PRoot for `arm64-v8a` using the pinned Termux fork and a SHA-256-pinned `libtalloc` source release, then packages the executable as `libproot.so` in the APK's native library directory. Build entry point: `scripts/build-proot-android.sh`.
+
 PRoot is not a VM, does not add kernel features, and does not provide direct Android Vulkan access. It intercepts guest syscalls with ptrace, so syscall-heavy workloads can be slower. Android sandbox/SELinux/seccomp behavior must be validated on the target device.
 
-The Termux fork's build requires `libtalloc`; its optional Android shared-memory extension is a separate dependency. Sweatch has **not yet compiled or packaged PRoot**. The app-side Linux Runtime manager currently checks for an ARM64 PRoot ELF and a minimally valid AArch64 rootfs, and contains a bounded argv-based smoke-test supervisor. Until the executable and rootfs installer are integrated, the UI correctly reports the runtime as unavailable.
+The app-side Linux Runtime manager checks the ARM64 ELF header and executable bit, checks for a minimally valid AArch64 rootfs, and contains a bounded argv-based smoke-test supervisor. The rootfs installer and on-device PRoot execution test are still pending; CI packaging alone does not prove ptrace works on the target phone.
 
 ## Nintendo Switch engine integration
 
