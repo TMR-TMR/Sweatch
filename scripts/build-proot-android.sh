@@ -24,7 +24,7 @@ if [[ ! -f "$TALLOC_ARCHIVE" ]]; then
 fi
 echo "$TALLOC_SHA256  $TALLOC_ARCHIVE" | sha256sum --check -
 
-if [[ ! -f "$TALLOC_PREFIX/lib/libtalloc.a" ]]; then
+if [[ ! -f "$TALLOC_PREFIX/lib/libtalloc.so" ]]; then
   mkdir -p "$WORK/talloc-src"
   tar -xzf "$TALLOC_ARCHIVE" -C "$WORK/talloc-src" --strip-components=1
   cd "$WORK/talloc-src"
@@ -66,7 +66,7 @@ ANSWERS
   ./configure --prefix="$TALLOC_PREFIX" --disable-rpath \
     --disable-python --cross-compile --cross-answers=cross-answers.txt
   make -j2
-  cp bin/default/libtalloc.a "$TALLOC_PREFIX/lib/libtalloc.a"
+  cp -L bin/default/libtalloc.so "$TALLOC_PREFIX/lib/libtalloc.so"
   find . -maxdepth 2 -name talloc.h -exec cp {} "$TALLOC_PREFIX/include/talloc.h" \;
 fi
 
@@ -80,6 +80,8 @@ make -j2 CC="$CC" STRIP="$STRIP" \
 OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUTPUT"
 install -m 0755 proot "$OUTPUT/libproot.so"
+install -m 0644 "$TALLOC_PREFIX/lib/libtalloc.so" "$OUTPUT/libtalloc.so"
 file "$OUTPUT/libproot.so"
 "$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
 "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
+"$NDK_BIN/llvm-readelf" -d "$OUTPUT/libproot.so" | grep -E 'NEEDED.*libtalloc.so'
