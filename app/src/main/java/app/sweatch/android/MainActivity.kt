@@ -2,6 +2,8 @@ package app.sweatch.android
 
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
@@ -119,6 +121,7 @@ class MainActivity : Activity() {
         }
         selectedTheme = prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass"
         configureWindow()
+        SweatchLog.write(this, "MainActivity: onCreate")
         val filter = IntentFilter(RootfsInstallService.ACTION_PROGRESS)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(installReceiver, filter, RECEIVER_NOT_EXPORTED)
         else registerReceiver(installReceiver, filter)
@@ -225,6 +228,8 @@ class MainActivity : Activity() {
             "welcome" -> welcomeScreen()
             "setup" -> setupScreen()
             "profile" -> profileScreen()
+            "settings" -> settingsScreen()
+            "logs" -> logsScreen()
             "gpu" -> gpuScreen()
             "gpu-diagnostics" -> gpuDiagnosticsScreen()
             "linux-runtime" -> linuxRuntimeScreen()
@@ -388,7 +393,7 @@ class MainActivity : Activity() {
         }
         val hello = text("Привет, ${prefs.getString("player_name", "Player")?.ifBlank { "Player" } ?: "Player"}", 14f, 0xFFB9C8DC.toInt(), true)
         header.addView(hello, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(button("⚙  Настроить", false) { showScreen("setup") })
+        header.addView(button("⚙", false) { showScreen("settings") })
         p.addView(spacer(16))
         p.addView(header)
         p.addView(spacer(14))
@@ -429,6 +434,52 @@ class MainActivity : Activity() {
         mount(scroll)
     }
 
+    private fun settingsScreen() {
+        val scroll = ScrollView(this)
+        val p = page("Настройки", "Параметры Sweatch и инструменты диагностики.")
+        p.addView(spacer(22))
+        p.addView(selectionCard("Библиотека и профиль", "Папка игр, ключи и оформление приложения.", "Открыть настройки  →") {
+            showScreen("setup")
+        })
+        p.addView(spacer(14))
+        p.addView(selectionCard("Журнал приложения", "События запуска, установка Linux, ошибки и диагностическая информация.", "Открыть журнал  →") {
+            showScreen("logs")
+        })
+        p.addView(spacer(14))
+        p.addView(button("Назад к библиотеке", false) { showScreen("library") })
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun logsScreen() {
+        val scroll = ScrollView(this)
+        val p = page("Журнал", "События сохраняются на устройстве между запусками. Если приложение закроется во время установки, открой этот экран после повторного запуска.")
+        p.addView(spacer(16))
+        val logView = text(SweatchLog.read(this), 11f, 0xFFD4E0EF.toInt()).apply {
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = glass(0x33101828, 0x446F89A8, 14)
+        }
+        p.addView(logView, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        p.addView(spacer(14))
+        p.addView(button("⧉  Скопировать журнал", true) {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Sweatch diagnostic log", SweatchLog.read(this)))
+            Toast.makeText(this, "Журнал скопирован", Toast.LENGTH_SHORT).show()
+        })
+        p.addView(spacer(9))
+        p.addView(button("↻  Обновить", false) { showScreen("logs", false) })
+        p.addView(spacer(9))
+        p.addView(button("Очистить журнал", false) {
+            SweatchLog.clear(this)
+            showScreen("logs", false)
+        })
+        p.addView(spacer(18))
+        p.addView(button("Назад к настройкам", false) { showScreen("settings") })
+        scroll.addView(p)
+        mount(scroll)
+    }
     private fun linuxRuntimeScreen() {
         val scroll = ScrollView(this)
         val p = page("Linux Runtime", "Гибридная среда Android + Linux ARM64. Android остаётся владельцем GPU, аудио, ввода и жизненного цикла.")
