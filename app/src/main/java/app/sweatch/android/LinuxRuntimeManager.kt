@@ -16,6 +16,9 @@ internal class LinuxRuntimeManager(context: Context) {
     // The executable will be shipped here under this name in a later build step.
     private val nativeDir = File(appContext.applicationInfo.nativeLibraryDir)
     private val proot = File(nativeDir, "libproot.so")
+    // Ship PRoot's freestanding guest ELF loader as an installed native library.
+    // This avoids execve() of a temporary executable from app cache on Android.
+    private val prootLoader = File(nativeDir, "libprootloader.so")
     private val nativeProbe = File(nativeDir, "libnativeprobe.so")
     private val tallocProbe = File(nativeDir, "libtallocprobe.so")
 
@@ -39,7 +42,8 @@ internal class LinuxRuntimeManager(context: Context) {
             activeLoader.isFile && activeLoader.canExecute()
         val probesReady = isArm64Elf(nativeProbe) && nativeProbe.canExecute() &&
             isArm64Elf(tallocProbe) && tallocProbe.canExecute()
-        val prootReady = isArm64Elf(proot) && proot.canExecute() && probesReady
+        val prootReady = isArm64Elf(proot) && proot.canExecute() &&
+            isArm64Elf(prootLoader) && prootLoader.canExecute() && probesReady
         val details = buildString {
             append("Rootfs: ")
             append(if (rootfsReady) "AArch64 Linux, env и loader исполняемые" else "неполный или отсутствуют execute-права")
@@ -51,7 +55,9 @@ internal class LinuxRuntimeManager(context: Context) {
             append("\nDynamic loader: ")
             append(if (activeLoader.isFile) "exists, canExecute=${activeLoader.canExecute()}" else "missing")
             append("\nPRoot: ")
-            append(if (prootReady) "найден со статически встроенным talloc и диагностическими пробами" else "неполный native payload (PRoot/talloc/probes)")
+            append(if (prootReady) "PRoot, freestanding loader, talloc и диагностические пробы найдены" else "неполный native payload (PRoot/loader/talloc/probes)")
+            append("\nPRoot guest loader: ")
+            append(if (prootLoader.isFile) "exists, canExecute=${prootLoader.canExecute()}" else "missing")
             append("\nПуть PRoot: ")
             append(proot.absolutePath)
             if (rootfs.isDirectory && !rootfsReady) {
@@ -136,6 +142,9 @@ internal class LinuxRuntimeManager(context: Context) {
                     }
                     environment()["TMPDIR"] = prootTempDir.absolutePath
                     environment()["PROOT_TMP_DIR"] = prootTempDir.absolutePath
+                    // Execute the freestanding loader from PackageManager's native
+                    // library directory instead of creating an executable in cache.
+                    environment()["PROOT_LOADER"] = prootLoader.absolutePath
                 }
                 .start()
 
