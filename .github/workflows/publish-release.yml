@@ -48,7 +48,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.8.11
-          name: Sweatch v0.8.10 — Linux Runtime Fix
+          name: Sweatch v0.8.11 — Linux Runtime Fix
           prerelease: true
           generate_release_notes: false
           body: |
@@ -57,4 +57,6 @@ jobs:
             **Fix:** PRoot's `libtalloc.so.2` dependency is normalized to the APK-packaged `libtalloc.so` name. Build and packaging are CI-verified; device validation is still required. This is not yet a Nintendo Switch game-running release.
 
             No Nintendo Switch firmware, keys, or game files are included.
-          files: Sweatch-v0.8.10-android-arm64-debug.apk
+          files: Sweatch-v0.8.11-android-arm64-debug.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true
