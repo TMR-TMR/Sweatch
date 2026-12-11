@@ -81,6 +81,7 @@ OUTPUT="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUTPUT"
 install -m 0755 proot "$OUTPUT/libproot.so"
 install -m 0644 "$TALLOC_PREFIX/lib/libtalloc.so" "$OUTPUT/libtalloc.so"
+install -m 0644 "$TALLOC_PREFIX/lib/libtalloc.so" "$OUTPUT/libtalloc.so.2"
 file "$OUTPUT/libproot.so"
 "$NDK_BIN/llvm-readelf" -h "$OUTPUT/libproot.so" | grep -E 'Class:|Machine:'
 "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libproot.so" | grep -E 'Requesting program interpreter' || true
