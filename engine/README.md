@@ -1,4 +1,19 @@
-# Nintendo Switch engine integration
+# Runtime and Nintendo Switch engine sources
+
+## Linux compatibility runtime
+
+Sweatch pins the Android-focused PRoot fork from Termux:
+
+- Upstream: https://github.com/termux/proot
+- Pinned revision: `313522956f1b189a231ae26e06b345c323eb8f44`
+- License: GPL-2.0
+- Purpose: unprivileged Linux rootfs path/identity compatibility via ptrace.
+
+PRoot is not a VM, does not add kernel features, and does not provide direct Android Vulkan access. It intercepts guest syscalls with ptrace, so syscall-heavy workloads can be slower. Android sandbox/SELinux/seccomp behavior must be validated on the target device.
+
+The Termux fork's build requires `libtalloc`; its optional Android shared-memory extension is a separate dependency. Sweatch has **not yet compiled or packaged PRoot**. The app-side Linux Runtime manager currently checks for an ARM64 PRoot ELF and a minimally valid AArch64 rootfs, and contains a bounded argv-based smoke-test supervisor. Until the executable and rootfs installer are integrated, the UI correctly reports the runtime as unavailable.
+
+## Nintendo Switch engine integration
 
 Sweatch uses **Lemon-Project** as the initial Android Switch engine source.
 
@@ -6,25 +21,17 @@ Sweatch uses **Lemon-Project** as the initial Android Switch engine source.
 - Pinned revision: `a9e96c26d28068424e07e76743700218553f0d9e`
 - License: GPL-3.0-or-later (with inherited yuzu components retaining their original notices/licenses)
 - Target: Android ARM64, Vulkan; upstream explicitly targets Adreno and also supports Mali.
-- Why this engine: it is an Android-first Switch 1 emulator with a maintained Android/NDK build, unlike desktop-only candidates.
 
-## Current integration status
+This is a pinned source tree only. It is not linked into Sweatch, does not produce a game-running APK, and does not make NSP launch functional.
 
-This commit adds the engine source as a pinned Git submodule. **It does not yet link the engine into Sweatch, produce a game-running APK, or make NSP launch functional.** The current Sweatch NSP code remains a PFS0 container inspector.
+## Integration order
 
-## Required integration work
+1. Build and package PRoot ARM64 with its dependency and license notices.
+2. Implement signed/versioned rootfs manifest verification, safe extraction, staging and rollback.
+3. Run a harmless Linux ARM64 smoke executable under the app sandbox on real hardware.
+4. Implement a versioned IPC control plane and shared-memory data plane.
+5. Connect Android Vulkan resources through an explicit host-side renderer API; do not assume a Linux process can load Android's Vulkan driver directly.
+6. Build Lemon's native core for ARM64 and integrate it through a narrow JNI/backend session API.
+7. Route NSP/NCA content through the engine's loader and verify on Adreno hardware.
 
-1. Build the upstream native core for `arm64-v8a` with its Android CMake configuration and NDK.
-2. Keep Sweatch's Kotlin/Compose UI and SAF file picker; adapt the selected document URI to the engine's content/file abstraction without copying large NSP files into a byte array.
-3. Add a narrow JNI session API for initialize, install/open NSP, attach/detach Android `Surface`, pause/resume, controller input, and shutdown. Do not copy the upstream application wholesale or duplicate its UI.
-4. Route title/update/DLC NCA handling through the engine's own loader and content provider. Preserve the existing parser as a diagnostic/test utility, not as the game runtime.
-5. Keep user-supplied keys and firmware outside the repository and APK. Never bundle game content, keys, or firmware.
-6. Add native CI for the pinned engine, then an Android ARM64 build. Verify on a real Adreno device before claiming game compatibility.
-
-## Build note
-
-The upstream Android project is under `engine/lemon/src/android`. Its documented toolchain currently uses Android SDK 36, NDK `28.2.13676358`, JDK 17, and an ARM64-only native build. The upstream Gradle app is a separate application; Sweatch must integrate the native core/JNI layer rather than include a second launcher application.
-
-## License and notices
-
-Lemon is GPL-3.0-or-later and includes code inherited from Eden/yuzu with their own copyright and license notices. Any distributed Sweatch build that links this engine must comply with the applicable GPL terms and preserve upstream notices and corresponding source. Review all third-party licenses before publishing binaries.
+User-provided games, firmware and keys remain outside the repository and APK. Do not bundle them.

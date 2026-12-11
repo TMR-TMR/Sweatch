@@ -1,3 +1,6 @@
 [submodule "engine/lemon"]
 	path = engine/lemon
 	url = https://github.com/Ghael-V/Lemon-Project.git
+[submodule "engine/proot"]
+	path = engine/proot
+	url = https://github.com/termux/proot.git
