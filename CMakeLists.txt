@@ -18,6 +18,7 @@ add_library(sweatch_core STATIC
  core/src/loader/nca_header_crypto.cpp
  core/src/loader/nca_key_area.cpp
  core/src/loader/nca_section_crypto.cpp
+ core/src/loader/nca_section_reader.cpp
  core/src/loader/key_file.cpp
  core/src/loader/key_store.cpp
  core/src/runtime/runtime.cpp
@@ -58,6 +59,9 @@ if(SWEATCH_BUILD_TESTS)
   target_link_libraries(sweatch_nca_crypto_openssl_tests PRIVATE sweatch_core OpenSSL::Crypto)
   add_test(NAME sweatch_nca_crypto_openssl_tests COMMAND sweatch_nca_crypto_openssl_tests)
  endif()
+ add_executable(sweatch_nca_section_reader_tests tests/test_nca_section_reader.cpp)
+ target_link_libraries(sweatch_nca_section_reader_tests PRIVATE sweatch_core)
+ add_test(NAME sweatch_nca_section_reader_tests COMMAND sweatch_nca_section_reader_tests)
  add_executable(sweatch_key_file_tests tests/test_key_file.cpp)
  target_link_libraries(sweatch_key_file_tests PRIVATE sweatch_core)
  add_test(NAME sweatch_key_file_tests COMMAND sweatch_key_file_tests)
