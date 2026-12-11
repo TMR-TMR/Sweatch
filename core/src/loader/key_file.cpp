@@ -38,6 +38,16 @@ KeyFileParseResult parse_key_file(std::string_view input, KeyFileKind kind,
     output.kind = kind;
     if (input.empty()) return {KeyFileError::EmptyInput, 0};
     if (input.size() > kMaxFileBytes) return {KeyFileError::FileTooLarge, 0};
+    // Android file providers often expose UTF-8 text files saved with a BOM.
+    if (input.size() >= 3U &&
+        static_cast<unsigned char>(input[0]) == 0xEFU &&
+        static_cast<unsigned char>(input[1]) == 0xBBU &&
+        static_cast<unsigned char>(input[2]) == 0xBFU) input.remove_prefix(3U);
+    // UTF-16 exports are not valid keys text for this parser.
+    if (input.size() >= 2U &&
+        ((static_cast<unsigned char>(input[0]) == 0xFFU && static_cast<unsigned char>(input[1]) == 0xFEU) ||
+         (static_cast<unsigned char>(input[0]) == 0xFEU && static_cast<unsigned char>(input[1]) == 0xFFU)))
+        return {KeyFileError::UnsupportedEncoding, 0};
     try {
         std::size_t cursor = 0;
         std::size_t line_number = 0;
@@ -46,6 +56,10 @@ KeyFileParseResult parse_key_file(std::string_view input, KeyFileKind kind,
             const auto end = newline == std::string_view::npos ? input.size() : newline;
             auto line = trim(input.substr(cursor, end - cursor));
             ++line_number;
+            if (line.find('\0') != std::string_view::npos) {
+                clear_key_file(output);
+                return {KeyFileError::UnsupportedEncoding, line_number};
+            }
             cursor = newline == std::string_view::npos ? input.size() : newline + 1U;
             if (line.size() > kMaxLineBytes) { clear_key_file(output); return {KeyFileError::LineTooLong, line_number}; }
             if (line.empty() || line.front() == '#' || line.front() == ';') continue;
@@ -102,6 +116,7 @@ const char* to_string(KeyFileError error) noexcept {
     case KeyFileError::DuplicateName: return "duplicate key name";
     case KeyFileError::TooManyEntries: return "key file contains too many entries";
     case KeyFileError::AllocationFailure: return "not enough memory to parse key file";
+    case KeyFileError::UnsupportedEncoding: return "unsupported text encoding; save the key file as UTF-8";
     }
     return "unknown key file error";
 }
