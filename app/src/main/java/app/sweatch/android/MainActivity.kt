@@ -389,9 +389,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Установка Linux ARM64 запущена…", Toast.LENGTH_SHORT).show()
             Thread {
                 val message = try {
-                    ArchRootfsInstaller(this).install { stage ->
-                        runOnUiThread { status.text = stage }
-                    }
+                    ArchRootfsInstaller(this).install { _ -> }
                     "Arch Linux ARM64 установлен. Теперь можно запускать Linux smoke test."
                 } catch (e: Exception) {
                     "Установка не завершена: ${e.message ?: e.javaClass.simpleName}"
