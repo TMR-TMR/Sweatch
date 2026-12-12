@@ -103,11 +103,11 @@ internal class HybridCommandBridge(context: Context) {
         val temp = File(inputDir, fileName + ".part")
         val input = app.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("Android не смог открыть выбранный документ")
+        var copied = 0L
         try {
             input.use { source ->
                 FileOutputStream(temp).use { sink ->
                     val buffer = ByteArray(128 * 1024)
-                    var copied = 0L
                     while (true) {
                         val count = source.read(buffer)
                         if (count < 0) break
