@@ -266,7 +266,7 @@ class MainActivity : Activity() {
     }
 
     private fun welcomeScreen() {
-        val p = page("Твоя игровая\\nбиблиотека.", "Sweatch — единое пространство для твоих игр, настроек и будущей эмуляции Nintendo Switch.")
+        val p = page("Твоя игровая\nбиблиотека.", "Sweatch — единое пространство для твоих игр, настроек и будущей эмуляции Nintendo Switch.")
         p.addView(spacer(34))
         val hero = FrameLayout(this).apply {
             background = gradient(0x665D9DDB, 0x223A5D91, 34)
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
-        val p = page("Подключим\\nтвою библиотеку", "Выбери папку с файлами игр и добавь ключи, которыми имеешь право пользоваться.")
+        val p = page("Подключим\nтвою библиотеку", "Выбери папку с файлами игр и добавь ключи, которыми имеешь право пользоваться.")
         p.addView(spacer(20))
         p.addView(label("01  /  ПАПКА С ИГРАМИ"))
         p.addView(spacer(8))
@@ -360,7 +360,7 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
-        val p = page("Настроим\\nпод тебя", "Выбери имя профиля и внешний вид Sweatch. Эти параметры можно поменять позже.")
+        val p = page("Настроим\nпод тебя", "Выбери имя профиля и внешний вид Sweatch. Эти параметры можно поменять позже.")
         p.addView(spacer(24))
         p.addView(label("ИМЯ ПРОФИЛЯ"))
         val name = EditText(this).apply {
@@ -687,14 +687,14 @@ class MainActivity : Activity() {
                 val report = buildString {
                     append("ANDROID ROUTE · ")
                     append(if (androidResult.succeeded) "OK" else "ERROR")
-                    append("\\n")
+                    append("\n")
                     append(androidResult.stdout)
-                    if (androidResult.stderr.isNotBlank()) append(androidResult.stderr).append("\\n")
-                    append("\\nLINUX ROUTE · ")
+                    if (androidResult.stderr.isNotBlank()) append(androidResult.stderr).append("\n")
+                    append("\nLINUX ROUTE · ")
                     append(if (linuxResult.succeeded && linuxResult.stdout.trim() == "aarch64") "OK" else "ERROR")
-                    append("\\nexit=").append(linuxResult.exitCode)
-                    append("\\nstdout:\\n").append(linuxResult.stdout)
-                    append("\\nstderr:\\n").append(linuxResult.stderr)
+                    append("\nexit=").append(linuxResult.exitCode)
+                    append("\nstdout:\n").append(linuxResult.stdout)
+                    append("\nstderr:\n").append(linuxResult.stderr)
                 }
                 runOnUiThread { statusDialog(report) }
             }.start()
@@ -708,7 +708,7 @@ class MainActivity : Activity() {
                 Thread {
                     val message = try {
                         val result = linuxRuntime.runSmokeTest()
-                        "Exit code: ${result.exitCode}\\nSTDOUT:\\n${result.stdout}\\nSTDERR:\\n${result.stderr}"
+                        "Exit code: ${result.exitCode}\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}"
                     } catch (e: Exception) {
                         "Linux smoke test не выполнен: ${e.message ?: e.javaClass.simpleName}"
                     }
