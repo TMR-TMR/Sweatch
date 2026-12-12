@@ -139,6 +139,11 @@ class MainActivity : Activity() {
             statusDialog("NeXium ещё не включён в эту сборку. Сначала собери Android ARM64 engine.")
             return
         }
+        if (game != null && game.extension !in listOf("nsp", "xci", "nro")) {
+            SweatchLog.write(this, "NeXium launch rejected: unsupported file type .${game.extension}")
+            statusDialog("Текущая версия NeXium принимает NRO, NSP и XCI. Этот файл можно только проверить в Sweatch.")
+            return
+        }
         var descriptor: ParcelFileDescriptor? = null
         var link: java.io.File? = null
         try {
