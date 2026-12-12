@@ -148,8 +148,10 @@ install -m 0755 loader/loader "$OUTPUT/libprootloader.so"
   -Wl,-Bstatic -ltalloc -Wl,-Bdynamic -pie -o "$OUTPUT/libtallocprobe.so"
 
 file "$OUTPUT/libproot.so" "$OUTPUT/libprootloader.so"
-"$NDK_BIN/llvm-readelf" -h "$OUTPUT/libprootloader.so" | grep -Eqi 'Machine:.*(AArch64|EM_AARCH64)' || {
+file "$OUTPUT/libprootloader.so" | grep -Eqi 'ELF 64-bit.*(ARM aarch64|AArch64)' || {
   echo "ERROR: PRoot guest loader was not built for Android ARM64" >&2
+  file "$OUTPUT/libprootloader.so" >&2 || true
+  "$NDK_BIN/llvm-readelf" -h "$OUTPUT/libprootloader.so" >&2 || true
   exit 1
 }
 if "$NDK_BIN/llvm-readelf" -l "$OUTPUT/libprootloader.so" | grep -q 'Requesting program interpreter'; then
