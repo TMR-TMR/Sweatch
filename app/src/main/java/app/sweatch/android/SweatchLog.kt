@@ -8,8 +8,8 @@ import java.util.Locale
 
 /** Small persistent diagnostic journal. Keeps the most recent 512 KiB. */
 internal object SweatchLog {
-    private const val MAX_BYTES = 512 * 1024L
-    private const val KEEP_BYTES = 384 * 1024L
+    private const val MAX_BYTES = 2 * 1024 * 1024L
+    private const val KEEP_BYTES = 1536 * 1024L
     private val lock = Any()
 
     fun write(context: Context, event: String, error: Throwable? = null) {
@@ -19,18 +19,23 @@ internal object SweatchLog {
                 file.parentFile?.mkdirs()
                 val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
                 val entry = buildString {
-                    append(timestamp).append("  ").append(event.replace('\n', ' ')).append('\n')
+                    append(timestamp).append("  [").append(Thread.currentThread().name).append("]  ")
+                        .append(event.replace('\n', ' ').replace('\r', ' ')).append('\n')
                     if (error != null) {
                         append(error.javaClass.name).append(": ").append(error.message ?: "").append('\n')
                         error.stackTrace.take(40).forEach { append("  at ").append(it).append('\n') }
                         error.cause?.let { append("Caused by: ").append(it.javaClass.name).append(": ").append(it.message ?: "").append('\n') }
                     }
                 }
-                if (file.exists() && file.length() + entry.toByteArray(Charsets.UTF_8).size > MAX_BYTES) {
+                val entryBytes = entry.toByteArray(Charsets.UTF_8)
+                if (file.exists() && file.length() + entryBytes.size > MAX_BYTES) {
                     val old = file.readBytes()
-                    val tail = old.takeLast(KEEP_BYTES.toInt()).toByteArray()
+                    var start = (old.size - KEEP_BYTES.toInt()).coerceAtLeast(0)
+                    while (start < old.size && old[start] != '\n'.code.toByte()) start++
+                    if (start < old.size) start++
+                    val tail = old.copyOfRange(start, old.size)
                     file.writeBytes(tail)
-                    file.appendText("\n--- журнал сокращён: сохранены последние записи ---\n", Charsets.UTF_8)
+                    file.appendText("\n--- журнал ротирован: сохранены последние записи ---\n", Charsets.UTF_8)
                 }
                 file.appendText(entry, Charsets.UTF_8)
             }
