@@ -706,6 +706,13 @@ class MainActivity : Activity() {
                 }.getOrElse { error ->
                     HybridCommandBridge.Result(HybridCommandBridge.Domain.LINUX, 1, "", error.message ?: "Linux bridge error")
                 }
+                val exchangeResult = runCatching {
+                    hybridBridge.execute(HybridCommandBridge.Request(
+                        "linux.ls", listOf("-ld", "/sweatch", "/sweatch/input", "/sweatch/output"), timeoutSeconds = 12
+                    ))
+                }.getOrElse { error ->
+                    HybridCommandBridge.Result(HybridCommandBridge.Domain.LINUX, 1, "", error.message ?: "Linux exchange mount error")
+                }
                 val report = buildString {
                     append("ANDROID ROUTE · ")
                     append(if (androidResult.succeeded) "OK" else "ERROR")
@@ -721,6 +728,11 @@ class MainActivity : Activity() {
                     append("\nexit=").append(linuxResult.exitCode)
                     append("\nstdout:\n").append(linuxResult.stdout)
                     append("\nstderr:\n").append(linuxResult.stderr)
+                    append("\nSHARED FILE EXCHANGE · ")
+                    append(if (exchangeResult.succeeded) "OK" else "ERROR")
+                    append("\nexit=").append(exchangeResult.exitCode)
+                    append("\n").append(exchangeResult.stdout)
+                    if (exchangeResult.stderr.isNotBlank()) append(exchangeResult.stderr)
                 }
                 runOnUiThread { statusDialog(report) }
             }.start()
