@@ -240,6 +240,7 @@ internal class LinuxRuntimeManager(context: Context) {
      * This distinguishes a native PRoot crash from a crash in the guest rootfs.
      */
     fun runSmokeTest(timeoutSeconds: Long = 8): CommandResult {
+        SweatchLog.write(appContext, "PRoot smoke test started; timeout=${timeoutSeconds}s")
         val status = inspect()
         check(status.canLaunch) { "Linux Runtime не готов: ${status.details}" }
         // Keep these paths in the smoke-test scope for host-side access diagnostics.
