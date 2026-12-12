@@ -86,9 +86,12 @@ internal class HybridCommandBridge(context: Context) {
         uri: Uri,
         guestPath: String = "/sweatch/input/.saf-document"
     ): Result {
-        require(!request.command.startsWith("android.")) { "SAF descriptor можно передать только Linux-команде" }
-        require(guestPath.startsWith("/sweatch/") && !guestPath.split("/").contains("..") &&
-            !guestPath.contains(":")) { "Descriptor target must stay inside /sweatch" }
+        require(request.command.isNotBlank() && !request.command.startsWith("android.")) {
+            "SAF descriptor можно передать только непустой Linux-команде"
+        }
+        val guestName = guestPath.substringAfterLast("/")
+        require(guestPath.startsWith("/sweatch/input/") && guestName.matches(Regex("[A-Za-z0-9._-]{1,120}")) &&
+            guestPath == "/sweatch/input/$guestName") { "Descriptor target must be a filename directly inside /sweatch/input" }
         val descriptor = app.contentResolver.openFileDescriptor(uri, "r")
             ?: throw IllegalStateException("SAF provider did not return a file descriptor")
         try {
