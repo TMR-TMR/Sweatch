@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private var activeGameDescriptor: ParcelFileDescriptor? = null
     private var activeGameLink: java.io.File? = null
     private var nexiumLaunchInProgress = false
+    private var lastLoggedInstallStage: String? = null
+    private var lastLoggedInstallPercent = -10
     private val linuxRuntime by lazy { LinuxRuntimeManager(this) }
     private val hybridBridge by lazy {
         HybridCommandBridge(this).apply {
@@ -85,6 +87,11 @@ class MainActivity : Activity() {
             val stage = intent.getStringExtra(RootfsInstallService.EXTRA_STAGE) ?: return
             val message = intent.getStringExtra(RootfsInstallService.EXTRA_MESSAGE) ?: ""
             val percent = intent.getIntExtra(RootfsInstallService.EXTRA_PERCENT, -1)
+            if (stage != lastLoggedInstallStage || (percent >= 0 && percent / 10 != lastLoggedInstallPercent / 10)) {
+                SweatchLog.write(this@MainActivity, "Rootfs install: stage=$stage; progress=$percent%; $message")
+                lastLoggedInstallStage = stage
+                lastLoggedInstallPercent = percent
+            }
             renderInstallProgress(stage, message, percent)
             if (stage == "done" || stage == "error") {
                 installButtonView?.isEnabled = true
@@ -957,6 +964,7 @@ class MainActivity : Activity() {
                 setStroke(dp(1), 0x66FFFFFF)
             }
         }
+        SweatchLog.write(this, "Game selected from library: ${game.name}")
         box.addView(text(game.name, 19f, Color.WHITE, true))
         box.addView(spacer(8))
         box.addView(text("${game.extension.uppercase()} · NeXium получит seekable файловый дескриптор SAF без копирования ROM.", 12f, 0xFFB9C8DC.toInt()))
@@ -982,6 +990,7 @@ class MainActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
+        SweatchLog.write(this, "SAF folder picker opened")
         startActivityForResult(intent, 46)
     }
 
@@ -991,6 +1000,7 @@ class MainActivity : Activity() {
             type = "*/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
+        SweatchLog.write(this, "SAF key picker opened; request=$code")
         startActivityForResult(intent, code)
     }
 
@@ -1099,6 +1109,7 @@ class MainActivity : Activity() {
                         editor.remove("prod_keys_uri")
                     }
                     editor.apply()
+                    SweatchLog.write(this, "prod.keys validation: $report")
                     val merged = validateSelectedKeySet()
                     if (merged != null) prefs.edit().putString("key_store_status", merged).apply()
                 }
@@ -1114,6 +1125,7 @@ class MainActivity : Activity() {
                         editor.remove("title_keys_uri")
                     }
                     editor.apply()
+                    SweatchLog.write(this, "title.keys validation: $report")
                     val merged = validateSelectedKeySet()
                     if (merged != null) prefs.edit().putString("key_store_status", merged).apply()
                 }
@@ -1137,6 +1149,7 @@ class MainActivity : Activity() {
             if (currentScreen == "setup") showScreen("setup", false)
             else if (currentScreen == "library") showScreen("library", false)
         } catch (e: Exception) {
+            SweatchLog.write(this, "SAF selection failed; request=$requestCode", e)
             Toast.makeText(this, "Не удалось обработать выбор: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
