@@ -100,6 +100,7 @@ internal class HybridCommandBridge(context: Context) {
             Os.lseek(descriptor.fileDescriptor, 0L, OsConstants.SEEK_CUR)
             require(stat.st_size >= 0L) { "SAF descriptor has no stable file size" }
             val placeholder = File(inputDir, guestPath.substringAfterLast('/'))
+            require(!placeholder.isDirectory) { "Descriptor mount target is a directory" }
             if (!placeholder.exists()) check(placeholder.createNewFile()) { "Cannot create descriptor mount point" }
             val hostPath = "/proc/${Process.myPid()}/fd/${descriptor.fd}"
             SweatchLog.write(app, "SAF descriptor bind start: ${request.command}; bytes=${stat.st_size}; target=$guestPath")
