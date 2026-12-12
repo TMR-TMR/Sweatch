@@ -50,30 +50,30 @@ jobs:
       - name: Assemble release APK
         run: gradle :app:assembleDebug --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.9.0-android-arm64-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.9.1-android-arm64-debug.apk
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.9.0
-          name: Sweatch v0.9.0 — Linux Runtime + Experimental NeXium Engine
+          tag_name: v0.9.1
+          name: Sweatch v0.9.1 — NeXium settings + Android ARM64 runtime
           prerelease: true
           generate_release_notes: false
           body: |
-            **Milestone: Sweatch now enters an ARM64 Linux userspace on Android.**
+            **What's new**
+            - Added a Sweatch-owned Nintendo Switch emulation settings screen.
+            - Added persisted NeXium Android settings synchronization before engine startup (NCE, Fastmem, multicore, async shaders/rendering, touch overlay, HUD, docked mode).
+            - Kept the existing ARM64 PRoot Linux runtime and experimental NeXium Android ARM64 engine in the same APK.
+            - Added the technical integration plan for moving rendering into Sweatch's own host window and bridging Android SAF file access.
 
-            Verified on-device: PRoot starts successfully, /usr/bin/env executes, the Linux dynamic loader resolves, and /usr/bin/uname -m returns aarch64 with exit code 0.
+            **Validation**
+            - Native CI passed.
+            - Android ARM64 APK build passed.
+            - Release build passed, including PRoot and NeXium native libraries.
 
-            This build includes the experimental NeXium Android ARM64 native engine alongside the working PRoot Linux userspace. The NeXium NativeActivity is experimental: successful packaging does not yet establish game compatibility or a complete in-app launch flow. Switch firmware, keys and games are not bundled. Shell session management, package installation reliability, process lifecycle, filesystem integration and GPU bridging remain in active development.
-
-            **Next development sequence**
-            1. Stable interactive shell and process/session lifecycle.
-            2. Rootfs health checks, environment variables, working directory and temporary storage.
-            3. Reliable package manager, mirror selection, download progress and recovery.
-            4. Android Storage Access Framework integration and safe filesystem bindings.
-            5. Networking/DNS validation and diagnostic export.
-            6. Validate NeXium NativeActivity startup and Vulkan initialization on-device; no Linux Vulkan passthrough is claimed.
-
-            No Nintendo Switch firmware, keys or game files are included.
-          files: Sweatch-v0.9.0-android-arm64-debug.apk
+            **Limitations**
+            - NeXium still launches through its experimental NativeActivity; the in-app embedded Engine Session / Surface bridge is not implemented yet.
+            - NSP/homebrew compatibility has not been validated by this CI build.
+            - Switch firmware, keys and game files are not included. Supply your own legally obtained files.
+          files: Sweatch-v0.9.1-android-arm64-debug.apk
           fail_on_unmatched_files: true
           overwrite_files: true
