@@ -47,13 +47,13 @@ Conclusion: this is the strongest existing example of explicit workload routing.
 - The handle exposes stop/pause flags, a frame receiver, emulation thread handle, CPU snapshot, memory request and stats.
 - The runner passes the presentation target into the guest kernel's NVDRV state before boot.
 
-Conclusion: a host-supplied presentation target is already an upstream concept. This makes an embedded Sweatch surface integration more realistic than replacing the renderer. The exact Android surface adapter and target lifetime still need inspection and a proof-of-concept.
+Important blocker found in the presentation implementation: `nexium-gpu/src/presentation.rs` currently defines only `SurfaceKind::Win32` and `SurfaceKind::Xcb`. Its extension selection supports `VK_KHR_win32_surface` and `VK_KHR_xcb_surface`; the worker creates only Win32 or XCB surfaces. There is no `VK_KHR_android_surface` / `ANativeWindow` implementation in this pinned revision. Therefore the generic `PresentationTarget` seam exists, but it is not yet usable with an Android Surface. Sweatch must add an Android surface kind, retain/release the `ANativeWindow` safely across renderer lifetime, enable `VK_KHR_android_surface`, and create the Vulkan Android surface before an embedded direct-present path can work.
 
 ## Implementation order
 
 1. **Instrument before changing graphics behavior.** Add a graphics diagnostics snapshot containing Vulkan device/driver/API, enabled extensions/features, presentation mode, ASTC mode/recompression, shader/pipeline cache hits/misses, pipeline creation failures and texture-format fallback counters. Do not log game data or keys.
 2. **Build a host-owned engine session.** Extract the runner lifecycle from `android_main` into a callable session interface with start/pause/resume/stop, input/HID, frame/presentation and diagnostics. Keep the existing NativeActivity path as a temporary compatibility frontend.
-3. **Prove host Surface presentation.** Feed a Sweatch-owned Android Surface into the existing PresentationTarget seam, verify lifecycle and synchronization, and retain frame-delivery fallback.
+3. **Add and prove Android Surface presentation.** Extend `SurfaceKind`, extension negotiation and the presenter worker with `VK_KHR_android_surface` and `ANativeWindow`; tie native-window acquire/release to `PresentationTarget` lifetime. Feed a Sweatch-owned Android Surface, verify lifecycle and synchronization, and retain frame-delivery fallback.
 4. **Investigate graphics correctness using evidence.** Add reproducible tests for format mapping, swizzles, ASTC decode, depth/stencil conversion and pipeline state. Correlate game-specific artifacts with counters and validation output.
 5. **Add backend choices only where a measured operation can move safely.** Android owns Vulkan handles, queues, swapchain, Surface, input and audio. CPU-only decode/analysis may use native worker threads first; a Linux helper is considered only after benchmark comparison and a defined IPC data contract.
 
@@ -73,6 +73,7 @@ All references below point to the exact pinned upstream revision:
 - [Android crate manifest](https://github.com/nexium-emu/nexium/blob/b3cb82e706c9197e1935bae082f35e1aa9d210bf/nexium-android/Cargo.toml)
 - [Runner lifecycle](https://github.com/nexium-emu/nexium/blob/b3cb82e706c9197e1935bae082f35e1aa9d210bf/nexium-runner/src/boot.rs)
 - [Vulkan renderer](https://github.com/nexium-emu/nexium/blob/b3cb82e706c9197e1935bae082f35e1aa9d210bf/nexium-gpu/src/renderer.rs)
+- [Presentation target and surface implementations](https://github.com/nexium-emu/nexium/blob/b3cb82e706c9197e1935bae082f35e1aa9d210bf/nexium-gpu/src/presentation.rs)
 - [Vulkan adapter discovery](https://github.com/nexium-emu/nexium/blob/b3cb82e706c9197e1935bae082f35e1aa9d210bf/nexium-gpu/src/adapter.rs)
 - [Shader module validation](https://github.com/nexium-emu/nexium/blob/b3cb82e706c9197e1935bae082f35e1aa9d210bf/nexium-gpu/src/shader.rs)
 - [Pipeline and shader-spec cache](https://github.com/nexium-emu/nexium/blob/b3cb82e706c9197e1935bae082f35e1aa9d210bf/nexium-gpu/src/pipeline.rs)
