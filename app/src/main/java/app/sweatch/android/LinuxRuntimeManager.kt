@@ -117,13 +117,14 @@ internal class LinuxRuntimeManager(context: Context) {
         workingDirectory: String = "/",
         extraEnvironment: Map<String, String> = emptyMap(),
         timeoutSeconds: Long = 60,
-        stdin: ByteArray? = null
+        stdin: ByteArray? = null,
+        bindMounts: List<Pair<String, String>> = emptyList()
     ): CommandResult {
         val status = inspect()
         check(status.canLaunch) { "Linux Runtime не готов: ${status.details}" }
         require(argv.isNotEmpty() && argv.size <= 128) { "Команда должна содержать от 1 до 128 аргументов" }
         val startedAt = System.nanoTime()
-        SweatchLog.write(appContext, "PRoot process start: ${argv.first()}; argc=${argv.size}; cwd=$workingDirectory")
+        SweatchLog.write(appContext, "PRoot process start: ${argv.first()}; argc=${argv.size}; cwd=$workingDirectory; fd_mounts=${bindMounts.size}")
         require(workingDirectory.startsWith("/") && !workingDirectory.split('/').contains("..")) {
             "Рабочий каталог должен быть абсолютным Linux-путём без .."
         }
@@ -134,6 +135,13 @@ internal class LinuxRuntimeManager(context: Context) {
             "Суммарный размер аргументов превышает 64 KiB"
         }
         require(extraEnvironment.size <= 64) { "Слишком много переменных окружения" }
+        require(bindMounts.size <= 16) { "Слишком много descriptor bind mounts" }
+        bindMounts.forEach { (host, guest) ->
+            require(host.startsWith("/") && File(host).exists()) { "Источник bind mount недоступен: $host" }
+            require(guest.startsWith("/") && !guest.split("/").contains("..") && !guest.contains(":")) {
+                "Некорректный путь назначения bind mount: $guest"
+            }
+        }
         extraEnvironment.forEach { (key, value) ->
             require(key.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,127}"))) { "Недопустимое имя переменной окружения" }
             require(value.none { it.code == 0 } && value.length <= 8192) { "Недопустимое значение окружения: " + key }
@@ -154,6 +162,7 @@ internal class LinuxRuntimeManager(context: Context) {
         command += proot.absolutePath
         command += listOf("--kill-on-exit", "-0", "-r", rootfs.absolutePath, "-w", workingDirectory)
         command += listOf("-b", bridgeRoot.absolutePath + ":/sweatch")
+        bindMounts.forEach { (host, guest) -> command += listOf("-b", "$host:$guest") }
         if (File("/dev").isDirectory) command += listOf("-b", "/dev:/dev")
         if (File("/proc").isDirectory) command += listOf("-b", "/proc:/proc")
         if (File("/sys").isDirectory) command += listOf("-b", "/sys:/sys")
