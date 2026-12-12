@@ -106,6 +106,117 @@ internal class LinuxRuntimeManager(context: Context) {
         }
     }
 
+
+    /**
+     * Execute one Linux userland command through PRoot.
+     * The command and every argument are separate argv entries; no host shell is involved.
+     * /sweatch is the shared Android-owned exchange directory.
+     */
+    fun runCommand(
+        argv: List<String>,
+        workingDirectory: String = "/",
+        extraEnvironment: Map<String, String> = emptyMap(),
+        timeoutSeconds: Long = 60,
+        stdin: ByteArray? = null
+    ): CommandResult {
+        val status = inspect()
+        check(status.canLaunch) { "Linux Runtime не готов: ${status.details}" }
+        require(argv.isNotEmpty() && argv.size <= 128) { "Команда должна содержать от 1 до 128 аргументов" }
+        require(workingDirectory.startsWith("/") && !workingDirectory.split('/').contains("..")) {
+            "Рабочий каталог должен быть абсолютным Linux-путём без .."
+        }
+        require(timeoutSeconds in 1..3600) { "Тайм-аут должен быть от 1 до 3600 секунд" }
+        require(argv.all { it.none { ch -> ch == '\\u0000' } }) { "NUL в аргументах команды" }
+        require(argv.sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() } <= 64 * 1024) {
+            "Суммарный размер аргументов превышает 64 KiB"
+        }
+        require(extraEnvironment.size <= 64) { "Слишком много переменных окружения" }
+        extraEnvironment.forEach { (key, value) ->
+            require(key.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,127}"))) { "Недопустимое имя переменной окружения" }
+            require(value.none { it == '\\u0000' } && value.length <= 8192) { "Недопустимое значение окружения: " + key }
+        }
+
+        val bridgeRoot = File(appContext.filesDir, "bridge")
+        val bridgeInput = File(bridgeRoot, "input")
+        val bridgeOutput = File(bridgeRoot, "output")
+        check(bridgeInput.mkdirs() || bridgeInput.isDirectory)
+        check(bridgeOutput.mkdirs() || bridgeOutput.isDirectory)
+        val prootTempDir = File(appContext.cacheDir, "proot-tmp")
+        check(prootTempDir.mkdirs() || prootTempDir.isDirectory)
+        check(prootTempDir.isDirectory && prootTempDir.canWrite()) {
+            "Каталог PRoot недоступен для записи: " + prootTempDir.absolutePath
+        }
+
+        val command = ArrayList<String>()
+        command += proot.absolutePath
+        command += listOf("--kill-on-exit", "-0", "-r", rootfs.absolutePath, "-w", workingDirectory)
+        command += listOf("-b", bridgeRoot.absolutePath + ":/sweatch")
+        if (File("/dev").isDirectory) command += listOf("-b", "/dev:/dev")
+        if (File("/proc").isDirectory) command += listOf("-b", "/proc:/proc")
+        if (File("/sys").isDirectory) command += listOf("-b", "/sys:/sys")
+        command += listOf("/usr/bin/env", "-i", "HOME=/root",
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/bin",
+            "LANG=C.UTF-8")
+        extraEnvironment.forEach { (key, value) -> command += key + "=" + value }
+        command += argv
+
+        val process = ProcessBuilder(command)
+            .directory(appContext.filesDir)
+            .redirectErrorStream(false)
+            .apply {
+                environment().clear()
+                environment()["HOME"] = "/root"
+                environment()["PATH"] = "/usr/bin:/bin"
+                environment()["LANG"] = "C"
+                environment()["TMPDIR"] = prootTempDir.absolutePath
+                environment()["PROOT_TMP_DIR"] = prootTempDir.absolutePath
+                environment()["PROOT_LOADER"] = prootLoader.absolutePath
+            }
+            .start()
+
+        val stdout = java.io.ByteArrayOutputStream()
+        val stderr = java.io.ByteArrayOutputStream()
+        fun drain(stream: java.io.InputStream, target: java.io.ByteArrayOutputStream) {
+            stream.use { input ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    synchronized(target) {
+                        val remaining = 1024 * 1024 - target.size()
+                        if (remaining > 0) target.write(buffer, 0, minOf(count, remaining))
+                    }
+                }
+            }
+        }
+        val outThread = Thread { drain(process.inputStream, stdout) }.apply { start() }
+        val errThread = Thread { drain(process.errorStream, stderr) }.apply { start() }
+        val inputThread = Thread {
+            process.outputStream.use { output -> if (stdin != null) output.write(stdin) }
+        }.apply { start() }
+
+        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+            process.destroy()
+            if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()
+            outThread.join(1000)
+            errThread.join(1000)
+            inputThread.join(500)
+            return CommandResult(
+                124,
+                stdout.toString(Charsets.UTF_8.name()),
+                stderr.toString(Charsets.UTF_8.name()) + "\\nКоманда превысила тайм-аут " + timeoutSeconds + "s"
+            )
+        }
+        inputThread.join(1000)
+        outThread.join(1000)
+        errThread.join(1000)
+        return CommandResult(
+            process.exitValue(),
+            stdout.toString(Charsets.UTF_8.name()),
+            stderr.toString(Charsets.UTF_8.name())
+        )
+    }
+
     /**
      * Run a two-stage diagnostic: first verify that the Android linker can start
      * the PRoot executable, then run the guest command with verbose PRoot tracing.
