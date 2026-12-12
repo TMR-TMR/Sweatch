@@ -50,30 +50,32 @@ jobs:
       - name: Assemble release APK
         run: gradle :app:assembleDebug --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.9.1-android-arm64-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sweatch-v0.9.2-android-arm64-debug.apk
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.9.1
-          name: Sweatch v0.9.1 — NeXium settings + Android ARM64 runtime
+          tag_name: v0.9.2
+          name: Sweatch v0.9.2 — SAF and keys fixes
           prerelease: true
           generate_release_notes: false
           body: |
             **What's new**
+            - Fixed Android SAF folder selection when a document provider does not grant persistable URI access; transient access is handled without crashing.
+            - Validated key files are copied into app-private storage so future launches do not depend on the original document provider URI.
+            - Key parser accepts the common `0x` prefix and reports the expected hexadecimal length more clearly.
             - Added a Sweatch-owned Nintendo Switch emulation settings screen.
             - Added persisted NeXium Android settings synchronization before engine startup (NCE, Fastmem, multicore, async shaders/rendering, touch overlay, HUD, docked mode).
             - Kept the existing ARM64 PRoot Linux runtime and experimental NeXium Android ARM64 engine in the same APK.
             - Added the technical integration plan for moving rendering into Sweatch's own host window and bridging Android SAF file access.
 
             **Validation**
-            - Native CI passed.
-            - Android ARM64 APK build passed.
-            - Release build passed, including PRoot and NeXium native libraries.
+            - Native CI and Android ARM64 APK build are checked by this workflow before publishing.
+            - Includes PRoot and NeXium ARM64 native libraries.
 
             **Limitations**
             - NeXium still launches through its experimental NativeActivity; the in-app embedded Engine Session / Surface bridge is not implemented yet.
             - NSP/homebrew compatibility has not been validated by this CI build.
             - Switch firmware, keys and game files are not included. Supply your own legally obtained files.
-          files: Sweatch-v0.9.1-android-arm64-debug.apk
+          files: Sweatch-v0.9.2-android-arm64-debug.apk
           fail_on_unmatched_files: true
           overwrite_files: true
