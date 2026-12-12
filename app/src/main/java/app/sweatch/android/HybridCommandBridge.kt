@@ -124,4 +124,15 @@ internal class HybridCommandBridge(context: Context) {
         require(fileName.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Недопустимое имя файла" }
         return File(outputDir, fileName)
     }
+
+    /** Copies a Linux-produced artifact back to an Android SAF destination. */
+    fun copyOutputTo(fileName: String, destination: Uri) {
+        val source = outputFile(fileName)
+        require(source.isFile) { "Linux bridge не создал файл: " + fileName }
+        val output = app.contentResolver.openOutputStream(destination, "wt")
+            ?: throw IllegalStateException("Android не смог открыть файл назначения")
+        source.inputStream().use { input ->
+            output.use { sink -> input.copyTo(sink, 128 * 1024) }
+        }
+    }
 }
