@@ -155,8 +155,10 @@ class MainActivity : Activity() {
                 if (stat.st_size <= 0L) throw IllegalArgumentException("Файл пуст или его размер неизвестен")
                 val root = java.io.File(getExternalFilesDir(null) ?: filesDir, "sweatch-roms")
                 if (!root.exists() && !root.mkdirs()) throw IllegalStateException("Не удалось создать каталог ROM bridge")
-                val safeName = game.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(96)
-                    .ifBlank { "game.${game.extension}" }
+                root.listFiles()?.forEach { stale -> runCatching { stale.delete() } }
+                val safeBase = game.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(96)
+                    .ifBlank { "game" }
+                val safeName = "$safeBase.${game.extension}"
                 link = java.io.File(root, safeName)
                 if (link!!.exists() || java.nio.file.Files.isSymbolicLink(link!!.toPath())) link!!.delete()
                 val procFd = "/proc/${Process.myPid()}/fd/${descriptor!!.fd}"
@@ -1172,7 +1174,7 @@ class MainActivity : Activity() {
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameCol) ?: continue
                     val ext = name.substringAfterLast('.', "").lowercase()
-                    if (ext in listOf("nsp", "nro", "nso", "nca")) {
+                    if (ext in listOf("nsp", "xci", "nro", "nso", "nca")) {
                         val documentId = cursor.getString(idCol)
                         val fileUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
                         games.add(GameEntry(name.substringBeforeLast('.', name), fileUri, ext))
