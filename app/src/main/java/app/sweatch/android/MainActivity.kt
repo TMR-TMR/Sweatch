@@ -13,6 +13,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.system.Os
+import android.system.OsConstants
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.Gravity
@@ -42,6 +46,10 @@ class MainActivity : Activity() {
     private var currentScreen = "welcome"
     private var selectedTheme = "Liquid Glass"
     private val games = mutableListOf<GameEntry>()
+    // Kept open while NativeActivity (same app process) consumes /proc/<pid>/fd/N.
+    private var activeGameDescriptor: ParcelFileDescriptor? = null
+    private var activeGameLink: java.io.File? = null
+    private var nexiumLaunchInProgress = false
     private val linuxRuntime by lazy { LinuxRuntimeManager(this) }
     private val hybridBridge by lazy {
         HybridCommandBridge(this).apply {
@@ -112,17 +120,76 @@ class MainActivity : Activity() {
 
     private data class GameEntry(val name: String, val uri: Uri, val extension: String)
 
-    private fun launchNexium() {
+    /**
+     * Open the SAF file once and keep its seekable descriptor alive while
+     * NeXium's NativeActivity (same process) reads a /proc/<pid>/fd symlink.
+     * ROM bytes are never copied into app storage.
+     */
+    private fun launchNexium(game: GameEntry? = null) {
         val engineLibrary = java.io.File(applicationInfo.nativeLibraryDir, "libnexium_android.so")
         if (!engineLibrary.isFile) {
-            statusDialog("NeXium ещё не включён в эту сборку. Сначала собери Android ARM64 engine через CI.")
+            SweatchLog.write(this, "NeXium launch rejected: native engine library missing")
+            statusDialog("NeXium ещё не включён в эту сборку. Сначала собери Android ARM64 engine.")
             return
         }
-        runCatching {
-            syncNexiumSettings()
+        var descriptor: ParcelFileDescriptor? = null
+        var link: java.io.File? = null
+        try {
+            cleanupNexiumDocument()
+            val folders = if (game == null) emptyList() else {
+                descriptor = contentResolver.openFileDescriptor(game.uri, "r")
+                    ?: throw IllegalStateException("SAF не выдал файловый дескриптор для ${game.name}")
+                val fd = descriptor!!.fileDescriptor
+                val stat = Os.fstat(fd)
+                if (!OsConstants.S_ISREG(stat.st_mode)) {
+                    throw IllegalArgumentException("Провайдер вернул не обычный файл; NeXium требует seekable descriptor")
+                }
+                Os.lseek(fd, 0L, OsConstants.SEEK_CUR)
+                if (stat.st_size <= 0L) throw IllegalArgumentException("Файл пуст или его размер неизвестен")
+                val root = java.io.File(getExternalFilesDir(null) ?: filesDir, "sweatch-roms")
+                if (!root.exists() && !root.mkdirs()) throw IllegalStateException("Не удалось создать каталог ROM bridge")
+                val safeName = game.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(96)
+                    .ifBlank { "game.${game.extension}" }
+                link = java.io.File(root, safeName)
+                if (link!!.exists() || java.nio.file.Files.isSymbolicLink(link!!.toPath())) link!!.delete()
+                val procFd = "/proc/${Process.myPid()}/fd/${descriptor!!.fd}"
+                Os.symlink(procFd, link!!.absolutePath)
+                activeGameDescriptor = descriptor
+                activeGameLink = link
+                listOf(root.absolutePath)
+            }
+            syncNexiumSettings(folders)
+            nexiumLaunchInProgress = true
+            val size = if (descriptor != null) Os.fstat(descriptor!!.fileDescriptor).st_size else 0L
+            SweatchLog.write(this, if (game == null) "NeXium library launched" else
+                "NeXium launch: ${game.name}; SAF seekable fd attached; bytes=$size")
             startActivity(Intent(this, android.app.NativeActivity::class.java))
-        }.onFailure { error ->
+        } catch (error: Throwable) {
+            nexiumLaunchInProgress = false
+            if (activeGameDescriptor == null) runCatching { descriptor?.close() }
+            runCatching { link?.delete() }
+            cleanupNexiumDocument()
+            syncNexiumSettings()
+            SweatchLog.write(this, "NeXium launch failed", error)
             statusDialog("Не удалось открыть NeXium: ${error.message ?: "неизвестная ошибка"}")
+        }
+    }
+
+    private fun cleanupNexiumDocument() {
+        runCatching { activeGameDescriptor?.close() }
+        activeGameDescriptor = null
+        runCatching { activeGameLink?.delete() }
+        activeGameLink = null
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (nexiumLaunchInProgress) {
+            nexiumLaunchInProgress = false
+            cleanupNexiumDocument()
+            syncNexiumSettings()
+            SweatchLog.write(this, "NeXium session returned; SAF descriptor released")
+            if (currentScreen == "library") showScreen("library", false)
         }
     }
 
@@ -167,6 +234,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(installReceiver) }
+        cleanupNexiumDocument()
         super.onDestroy()
     }
 
@@ -523,7 +591,7 @@ class MainActivity : Activity() {
     // NeXium's AndroidActivity reads config/android-settings.json from
     // AndroidApp.external_data_path() (or internal_data_path() as fallback).
     // Keep the configuration owned by Sweatch and export it before engine startup.
-    private fun syncNexiumSettings() {
+    private fun syncNexiumSettings(romFolders: List<String> = emptyList()) {
         runCatching {
             val rootDir = getExternalFilesDir(null) ?: filesDir
             val configDir = java.io.File(rootDir, "config")
@@ -531,7 +599,7 @@ class MainActivity : Activity() {
                 throw IllegalStateException("Не удалось создать каталог конфигурации NeXium")
             }
             val json = org.json.JSONObject().apply {
-                put("rom_folders", org.json.JSONArray())
+                put("rom_folders", org.json.JSONArray(romFolders))
                 put("touch_overlay", nexiumBool("touch_overlay", true))
                 put("docked", nexiumBool("docked", false))
                 put("audio_volume", prefs.getFloat("nexium_audio_volume", 1.0f).coerceIn(0f, 1f).toDouble())
@@ -543,7 +611,7 @@ class MainActivity : Activity() {
                 put("nce", nexiumBool("nce", true))
             }
             java.io.File(configDir, "android-settings.json").writeText(json.toString(2))
-            SweatchLog.write(this, "NeXium settings synchronized")
+            SweatchLog.write(this, "NeXium settings synchronized; rom_folders=${romFolders.size}")
         }.onFailure {
             SweatchLog.write(this, "NeXium settings sync failed: ${it.message}")
         }
@@ -616,6 +684,8 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             background = glass(0x33101828, 0x446F89A8, 14)
         }
+        p.addView(text("Полный локальный журнал · события Android, Linux bridge, SAF, установки и NeXium. Хранится на устройстве.", 11f, 0xFF9EADC2.toInt()))
+        p.addView(spacer(8))
         p.addView(logView, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         p.addView(spacer(14))
         p.addView(button("⧉  Скопировать журнал", true) {
@@ -625,6 +695,15 @@ class MainActivity : Activity() {
         })
         p.addView(spacer(9))
         p.addView(button("↻  Обновить", false) { showScreen("logs", false) })
+        p.addView(spacer(9))
+        p.addView(button("Поделиться полным журналом", false) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Sweatch — полный журнал событий")
+                putExtra(Intent.EXTRA_TEXT, SweatchLog.read(this@MainActivity))
+            }
+            startActivity(Intent.createChooser(send, "Передать журнал Sweatch"))
+        })
         p.addView(spacer(9))
         p.addView(button("Очистить журнал", false) {
             SweatchLog.clear(this)
@@ -850,7 +929,7 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(12))
             isClickable = true
             isFocusable = true
-            setOnClickListener { inspectGame(game) }
+            setOnClickListener { gameActions(game) }
         }
         val art = FrameLayout(this).apply {
             background = gradient(palette[0], palette[1], 17)
@@ -865,6 +944,38 @@ class MainActivity : Activity() {
         card.addView(spacer(4))
         card.addView(text(game.extension.uppercase() + "  •  ОТКРЫТЬ", 10f, 0xFFB9C8DC.toInt(), true))
         return card
+    }
+
+    private fun gameActions(game: GameEntry) {
+        val dialog = android.app.Dialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(22))
+            background = GradientDrawable().apply {
+                setColor(0xFF17263B.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x66FFFFFF)
+            }
+        }
+        box.addView(text(game.name, 19f, Color.WHITE, true))
+        box.addView(spacer(8))
+        box.addView(text("${game.extension.uppercase()} · NeXium получит seekable файловый дескриптор SAF без копирования ROM.", 12f, 0xFFB9C8DC.toInt()))
+        box.addView(spacer(16))
+        box.addView(button("Запустить в NeXium  ▶", true) {
+            dialog.dismiss()
+            launchNexium(game)
+        })
+        box.addView(spacer(8))
+        box.addView(button("Проверить структуру файла", false) {
+            dialog.dismiss()
+            inspectGame(game)
+        })
+        box.addView(spacer(8))
+        box.addView(button("Закрыть", false) { dialog.dismiss() })
+        dialog.setContentView(box)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.90f).toInt(), -2)
     }
 
     private fun chooseFolder() {
@@ -1008,6 +1119,7 @@ class MainActivity : Activity() {
                 }
                 46 -> {
                     val persisted = persistTreeGrant(uri, data)
+                    SweatchLog.write(this, "SAF game folder selected; persistable=$persisted")
                     prefs.edit()
                         .putString("games_folder_uri", uri.toString())
                         .putString("games_folder_name", displayName(uri))
@@ -1031,6 +1143,7 @@ class MainActivity : Activity() {
 
     private fun scanGames() {
         games.clear()
+        SweatchLog.write(this, "Library scan started")
         val raw = prefs.getString("games_folder_uri", null) ?: return
         try {
             val tree = Uri.parse(raw)
@@ -1053,7 +1166,10 @@ class MainActivity : Activity() {
                     }
                 }
             }
-        } catch (_: Exception) { }
+        } catch (error: Exception) {
+            SweatchLog.write(this, "Library scan failed", error)
+        }
+        SweatchLog.write(this, "Library scan completed; games=${games.size}")
     }
 
     private fun documentSize(uri: Uri): Long {
@@ -1086,6 +1202,7 @@ class MainActivity : Activity() {
     }
 
     private fun inspectGame(game: GameEntry) {
+        SweatchLog.write(this, "Inspect game: ${game.name} (${game.extension})")
         try {
             if (game.extension == "nca") {
                 val fileSize = documentSize(game.uri)
@@ -1126,8 +1243,10 @@ class MainActivity : Activity() {
             }
             statusDialog(result)
         } catch (e: Exception) {
+            SweatchLog.write(this, "Game inspection failed: ${game.name}", e)
             statusDialog("Ошибка чтения: ${e.message ?: "неизвестная ошибка"}")
         } catch (e: UnsatisfiedLinkError) {
+            SweatchLog.write(this, "Native parser unavailable", e)
             statusDialog("Native parser недоступен: ${e.message}")
         }
     }
