@@ -97,6 +97,7 @@ internal class HybridCommandBridge(context: Context) {
                     while (true) {
                         val count = source.read(buffer)
                         if (count < 0) break
+                        if (count == 0) continue
                         copied += count
                         require(copied <= maxBytes) { "Файл превысил лимит передачи " + maxBytes + " байт" }
                         sink.write(buffer, 0, count)
