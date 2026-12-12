@@ -80,6 +80,6 @@ jobs:
             - Descriptor handoff requires a regular seekable SAF file descriptor. Virtual/pipe-backed providers are rejected; device testing is required.
             - NSP/homebrew compatibility has not been validated by this CI build.
             - Switch firmware, keys and game files are not included. Supply your own legally obtained files.
-          files: Sweatch-v0.9.2-android-arm64-debug.apk
+          files: Sweatch-v0.9.3-android-arm64-debug.apk
           fail_on_unmatched_files: true
           overwrite_files: true
