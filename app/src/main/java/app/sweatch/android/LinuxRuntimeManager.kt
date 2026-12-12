@@ -126,14 +126,14 @@ internal class LinuxRuntimeManager(context: Context) {
             "Рабочий каталог должен быть абсолютным Linux-путём без .."
         }
         require(timeoutSeconds in 1..3600) { "Тайм-аут должен быть от 1 до 3600 секунд" }
-        require(argv.all { it.none { ch -> ch == '\\u0000' } }) { "NUL в аргументах команды" }
+        require(argv.all { it.none { ch -> ch.code == 0 } }) { "NUL в аргументах команды" }
         require(argv.sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() } <= 64 * 1024) {
             "Суммарный размер аргументов превышает 64 KiB"
         }
         require(extraEnvironment.size <= 64) { "Слишком много переменных окружения" }
         extraEnvironment.forEach { (key, value) ->
             require(key.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,127}"))) { "Недопустимое имя переменной окружения" }
-            require(value.none { it == '\\u0000' } && value.length <= 8192) { "Недопустимое значение окружения: " + key }
+            require(value.none { it.code == 0 } && value.length <= 8192) { "Недопустимое значение окружения: " + key }
         }
 
         val bridgeRoot = File(appContext.filesDir, "bridge")
