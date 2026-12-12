@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private var selectedTheme = "Liquid Glass"
     private val games = mutableListOf<GameEntry>()
     private val linuxRuntime by lazy { LinuxRuntimeManager(this) }
+    private val hybridBridge by lazy { HybridCommandBridge(this) }
     private var installProgressCard: LinearLayout? = null
     private var progressTitleView: TextView? = null
     private var progressDetailView: TextView? = null
@@ -673,6 +674,31 @@ class MainActivity : Activity() {
                 saved.getInt("percent", -1))
         }
 
+        p.addView(spacer(12))
+        p.addView(button("Проверить гибридный мост Android ↔ Linux  ⇄", true) {
+            Toast.makeText(this, "Проверка маршрутизации команд…", Toast.LENGTH_SHORT).show()
+            Thread {
+                val androidResult = hybridBridge.execute(HybridCommandBridge.Request("android.device.info"))
+                val linuxResult = runCatching {
+                    hybridBridge.execute(HybridCommandBridge.Request("linux.uname", listOf("-m"), timeoutSeconds = 12))
+                }.getOrElse { error ->
+                    HybridCommandBridge.Result(HybridCommandBridge.Domain.LINUX, 1, "", error.message ?: "Linux bridge error")
+                }
+                val report = buildString {
+                    append("ANDROID ROUTE · ")
+                    append(if (androidResult.succeeded) "OK" else "ERROR")
+                    append("\\n")
+                    append(androidResult.stdout)
+                    if (androidResult.stderr.isNotBlank()) append(androidResult.stderr).append("\\n")
+                    append("\\nLINUX ROUTE · ")
+                    append(if (linuxResult.succeeded && linuxResult.stdout.trim() == "aarch64") "OK" else "ERROR")
+                    append("\\nexit=").append(linuxResult.exitCode)
+                    append("\\nstdout:\\n").append(linuxResult.stdout)
+                    append("\\nstderr:\\n").append(linuxResult.stderr)
+                }
+                runOnUiThread { statusDialog(report) }
+            }.start()
+        })
         p.addView(spacer(12))
         p.addView(button("Запустить Linux smoke test  →", true) {
             if (!report.canLaunch) {
