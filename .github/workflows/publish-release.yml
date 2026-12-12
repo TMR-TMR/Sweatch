@@ -28,14 +28,22 @@ jobs:
         run: |
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-      - name: Install ELF dependency patcher
-        run: sudo apt-get update && sudo apt-get install -y patchelf
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y patchelf libboost-dev
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
       - name: Initialize PRoot source
         run: git submodule update --init engine/proot
       - name: Build Android ARM64 PRoot runtime
         env:
           ANDROID_API_LEVEL: '26'
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash scripts/build-proot-android.sh
+      - name: Build NeXium Android ARM64 engine
+        env:
+          ANDROID_API_LEVEL: '26'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash scripts/build-nexium-android.sh
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -47,7 +55,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.9.0
-          name: Sweatch v0.9.0 — Linux Environment Entry
+          name: Sweatch v0.9.0 — Linux Runtime + Experimental NeXium Engine
           prerelease: true
           generate_release_notes: false
           body: |
@@ -55,7 +63,7 @@ jobs:
 
             Verified on-device: PRoot starts successfully, /usr/bin/env executes, the Linux dynamic loader resolves, and /usr/bin/uname -m returns aarch64 with exit code 0.
 
-            This is the first working Linux userspace entry milestone, not yet a complete general-purpose Linux environment. Shell session management, package installation reliability, process lifecycle, filesystem integration and GPU bridging remain in active development. Nintendo Switch game launching is not included in this milestone.
+            This build includes the experimental NeXium Android ARM64 native engine alongside the working PRoot Linux userspace. The NeXium NativeActivity is experimental: successful packaging does not yet establish game compatibility or a complete in-app launch flow. Switch firmware, keys and games are not bundled. Shell session management, package installation reliability, process lifecycle, filesystem integration and GPU bridging remain in active development.
 
             **Next development sequence**
             1. Stable interactive shell and process/session lifecycle.
@@ -63,7 +71,7 @@ jobs:
             3. Reliable package manager, mirror selection, download progress and recovery.
             4. Android Storage Access Framework integration and safe filesystem bindings.
             5. Networking/DNS validation and diagnostic export.
-            6. Separate research track for graphics/GPU interoperability; no Linux Vulkan passthrough is claimed.
+            6. Validate NeXium NativeActivity startup and Vulkan initialization on-device; no Linux Vulkan passthrough is claimed.
 
             No Nintendo Switch firmware, keys or game files are included.
           files: Sweatch-v0.9.0-android-arm64-debug.apk
