@@ -46,17 +46,30 @@ internal class HybridCommandBridge(context: Context) {
     fun execute(request: Request): Result {
         require(request.command.isNotBlank()) { "Пустая команда" }
         require(request.command.none { it == '\u0000' }) { "NUL в имени команды" }
-        return if (request.command.startsWith("android.")) executeAndroid(request) else {
-            val executable = request.command.removePrefix("linux.")
-            require(executable.isNotBlank()) { "Не указана Linux-команда" }
-            val result = linux.runCommand(
-                listOf(executable) + request.args,
-                request.workingDirectory,
-                request.environment,
-                request.timeoutSeconds,
-                request.stdin
-            )
-            Result(Domain.LINUX, result.exitCode, result.stdout, result.stderr)
+        val domain = if (request.command.startsWith("android.")) Domain.ANDROID else Domain.LINUX
+        val started = System.nanoTime()
+        SweatchLog.write(app, "Bridge start: ${domain.name} ${request.command}; argc=${request.args.size}; timeout=${request.timeoutSeconds}s")
+        return try {
+            val result = if (domain == Domain.ANDROID) {
+                executeAndroid(request)
+            } else {
+                val executable = request.command.removePrefix("linux.")
+                require(executable.isNotBlank()) { "Не указана Linux-команда" }
+                val command = linux.runCommand(
+                    listOf(executable) + request.args,
+                    request.workingDirectory,
+                    request.environment,
+                    request.timeoutSeconds,
+                    request.stdin
+                )
+                Result(Domain.LINUX, command.exitCode, command.stdout, command.stderr)
+            }
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            SweatchLog.write(app, "Bridge finish: ${domain.name} ${request.command}; exit=${result.exitCode}; elapsed=${elapsedMs}ms")
+            result
+        } catch (error: Throwable) {
+            SweatchLog.write(app, "Bridge failed: ${domain.name} ${request.command}", error)
+            throw error
         }
     }
 
@@ -83,6 +96,7 @@ internal class HybridCommandBridge(context: Context) {
 
     /** Bounded SAF-to-Linux staging for helper inputs, never for multi-gigabyte game images. */
     fun stageDocument(uri: Uri, fileName: String, maxBytes: Long = 256L * 1024 * 1024): File {
+        SweatchLog.write(app, "SAF staging started: $fileName; limit=$maxBytes bytes")
         require(fileName.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Недопустимое имя файла" }
         require(maxBytes in 1..(1024L * 1024 * 1024)) { "Некорректный лимит копирования" }
         val target = File(inputDir, fileName)
@@ -107,9 +121,11 @@ internal class HybridCommandBridge(context: Context) {
             }
             if (target.exists()) check(target.delete()) { "Не удалось заменить staged-файл" }
             check(temp.renameTo(target)) { "Не удалось завершить передачу файла в Linux bridge" }
+            SweatchLog.write(app, "SAF staging completed: $fileName; bytes=$copied; guest=/sweatch/input/$fileName")
             return target
         } catch (error: Throwable) {
             temp.delete()
+            SweatchLog.write(app, "SAF staging failed: $fileName", error)
             throw error
         }
     }
@@ -137,5 +153,6 @@ internal class HybridCommandBridge(context: Context) {
         source.inputStream().use { input ->
             output.use { sink -> input.copyTo(sink, 128 * 1024) }
         }
+        SweatchLog.write(app, "Linux output exported through SAF: $fileName; bytes=${source.length()}")
     }
 }
