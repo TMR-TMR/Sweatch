@@ -126,6 +126,7 @@ internal class LinuxRuntimeManager(context: Context) {
             "Рабочий каталог должен быть абсолютным Linux-путём без .."
         }
         require(timeoutSeconds in 1..3600) { "Тайм-аут должен быть от 1 до 3600 секунд" }
+        require(stdin == null || stdin.size <= 1024 * 1024) { "stdin ограничен 1 MiB; большие данные передавай через /sweatch/input" }
         require(argv.all { it.none { ch -> ch.code == 0 } }) { "NUL в аргументах команды" }
         require(argv.sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() } <= 64 * 1024) {
             "Суммарный размер аргументов превышает 64 KiB"
