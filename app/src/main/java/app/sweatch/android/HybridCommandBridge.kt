@@ -3,6 +3,10 @@ package app.sweatch.android
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -70,6 +74,48 @@ internal class HybridCommandBridge(context: Context) {
         } catch (error: Throwable) {
             SweatchLog.write(app, "Bridge failed: ${domain.name} ${request.command}", error)
             throw error
+        }
+    }
+
+    /**
+     * Run a Linux helper with a seekable SAF document mounted directly from its
+     * open descriptor. The descriptor stays open until PRoot exits; no ROM copy.
+     */
+    fun executeDocument(
+        request: Request,
+        uri: Uri,
+        guestPath: String = "/sweatch/input/.saf-document"
+    ): Result {
+        require(!request.command.startsWith("android.")) { "SAF descriptor можно передать только Linux-команде" }
+        require(guestPath.startsWith("/sweatch/") && !guestPath.split("/").contains("..") &&
+            !guestPath.contains(":")) { "Descriptor target must stay inside /sweatch" }
+        val descriptor = app.contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IllegalStateException("SAF provider did not return a file descriptor")
+        try {
+            val stat = Os.fstat(descriptor.fileDescriptor)
+            require(OsConstants.S_ISREG(stat.st_mode)) { "SAF provider returned a non-regular file" }
+            Os.lseek(descriptor.fileDescriptor, 0L, OsConstants.SEEK_CUR)
+            require(stat.st_size >= 0L) { "SAF descriptor has no stable file size" }
+            val placeholder = File(inputDir, guestPath.substringAfterLast('/'))
+            if (!placeholder.exists()) check(placeholder.createNewFile()) { "Cannot create descriptor mount point" }
+            val hostPath = "/proc/${Process.myPid()}/fd/${descriptor.fd}"
+            SweatchLog.write(app, "SAF descriptor bind start: ${request.command}; bytes=${stat.st_size}; target=$guestPath")
+            val executable = request.command.removePrefix("linux.")
+            val result = linux.runCommand(
+                listOf(executable) + request.args,
+                request.workingDirectory,
+                request.environment,
+                request.timeoutSeconds,
+                request.stdin,
+                listOf(hostPath to guestPath)
+            )
+            SweatchLog.write(app, "SAF descriptor bind finish: ${request.command}; exit=${result.exitCode}")
+            return Result(Domain.LINUX, result.exitCode, result.stdout, result.stderr)
+        } catch (error: Throwable) {
+            SweatchLog.write(app, "SAF descriptor bind failed: ${request.command}", error)
+            throw error
+        } finally {
+            runCatching { descriptor.close() }
         }
     }
 
