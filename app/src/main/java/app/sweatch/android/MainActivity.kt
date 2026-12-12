@@ -823,22 +823,51 @@ class MainActivity : Activity() {
         val buffer = ByteArray(1024 * 1024 + 1)
         var total = 0
         try {
-            contentResolver.openInputStream(uri)?.use { input ->
+            val input = if (uri.scheme == "file") {
+                java.io.FileInputStream(java.io.File(uri.path
+                    ?: throw IllegalArgumentException("Путь к локальному файлу ключей отсутствует")))
+            } else {
+                contentResolver.openInputStream(uri)
+            }
+            input?.use {
                 while (total < buffer.size) {
-                    val count = input.read(buffer, total, buffer.size - total)
+                    val count = it.read(buffer, total, buffer.size - total)
                     if (count < 0) break
                     if (count == 0) continue
                     total += count
                 }
             } ?: throw IllegalStateException("Не удалось открыть файл ключей")
-            if (total > 1024 * 1024) {
-                throw IllegalArgumentException("Файл ключей превышает лимит 1 MiB")
-            }
+            if (total > 1024 * 1024) throw IllegalArgumentException("Файл ключей превышает лимит 1 MiB")
             if (total == 0) throw IllegalArgumentException("Файл ключей пуст")
             return buffer.copyOf(total)
         } finally {
             buffer.fill(0)
         }
+    }
+
+    // SAF providers are not required to support persistable grants for every URI.
+    // Key files are copied into app-private storage after validation; game folders
+    // retain a transient grant when persistence is unsupported.
+    private fun saveKeyFilePrivately(source: Uri, targetName: String): Uri {
+        val bytes = readKeyFile(source)
+        return try {
+            val directory = java.io.File(filesDir, "keys").apply { mkdirs() }
+            val target = java.io.File(directory, targetName)
+            java.io.FileOutputStream(target).use { it.write(bytes) }
+            Uri.fromFile(target)
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    private fun persistTreeGrant(uri: Uri, result: Intent): Boolean {
+        val persistable = result.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0
+        val access = result.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        if (!persistable || access == 0) return false
+        return runCatching {
+            contentResolver.takePersistableUriPermission(uri, access)
+            true
+        }.getOrDefault(false)
     }
 
     private fun validateSelectedKeySet(): String? {
@@ -882,34 +911,57 @@ class MainActivity : Activity() {
         if (resultCode != RESULT_OK || data?.data == null) return
         val uri = data.data!!
         try {
-            val read = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
-            contentResolver.takePersistableUriPermission(uri, read)
             when (requestCode) {
                 44 -> {
+                    val name = displayName(uri)
                     val report = validateKeyFile(uri, false)
-                    prefs.edit().putString("prod_keys_uri", uri.toString())
-                        .putString("prod_keys_name", displayName(uri))
-                        .putString("prod_keys_status", report).apply()
+                    val editor = prefs.edit().putString("prod_keys_name", name)
+                        .putString("prod_keys_status", report)
+                    if (report.startsWith("Формат файла корректен.")) {
+                        val privateUri = saveKeyFilePrivately(uri, "prod.keys")
+                        editor.putString("prod_keys_uri", privateUri.toString())
+                    } else {
+                        editor.remove("prod_keys_uri")
+                    }
+                    editor.apply()
                     val merged = validateSelectedKeySet()
                     if (merged != null) prefs.edit().putString("key_store_status", merged).apply()
                 }
                 45 -> {
+                    val name = displayName(uri)
                     val report = validateKeyFile(uri, true)
-                    prefs.edit().putString("title_keys_uri", uri.toString())
-                        .putString("title_keys_name", displayName(uri))
-                        .putString("title_keys_status", report).apply()
+                    val editor = prefs.edit().putString("title_keys_name", name)
+                        .putString("title_keys_status", report)
+                    if (report.startsWith("Формат файла корректен.")) {
+                        val privateUri = saveKeyFilePrivately(uri, "title.keys")
+                        editor.putString("title_keys_uri", privateUri.toString())
+                    } else {
+                        editor.remove("title_keys_uri")
+                    }
+                    editor.apply()
                     val merged = validateSelectedKeySet()
                     if (merged != null) prefs.edit().putString("key_store_status", merged).apply()
                 }
                 46 -> {
-                    prefs.edit().putString("games_folder_uri", uri.toString()).putString("games_folder_name", displayName(uri)).apply()
+                    val persisted = persistTreeGrant(uri, data)
+                    prefs.edit()
+                        .putString("games_folder_uri", uri.toString())
+                        .putString("games_folder_name", displayName(uri))
+                        .putBoolean("games_folder_persisted", persisted)
+                        .putString("games_folder_access_status",
+                            if (persisted) "Доступ к папке сохранён"
+                            else "Провайдер не поддержал постоянный доступ. Папка доступна до закрытия приложения; после перезапуска выбери её снова.")
+                        .apply()
                     scanGames()
+                    if (!persisted) Toast.makeText(this,
+                        "Постоянный доступ не поддерживается выбранным файловым провайдером. Попробуй выбрать папку через системное приложение «Файлы».",
+                        Toast.LENGTH_LONG).show()
                 }
             }
             if (currentScreen == "setup") showScreen("setup", false)
             else if (currentScreen == "library") showScreen("library", false)
         } catch (e: Exception) {
-            Toast.makeText(this, "Не удалось сохранить доступ: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Не удалось обработать выбор: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
