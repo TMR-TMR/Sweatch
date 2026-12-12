@@ -204,7 +204,7 @@ internal class LinuxRuntimeManager(context: Context) {
             return CommandResult(
                 124,
                 stdout.toString(Charsets.UTF_8.name()),
-                stderr.toString(Charsets.UTF_8.name()) + "\\nКоманда превысила тайм-аут " + timeoutSeconds + "s"
+                stderr.toString(Charsets.UTF_8.name()) + "\nКоманда превысила тайм-аут " + timeoutSeconds + "s"
             )
         }
         inputThread.join(1000)
