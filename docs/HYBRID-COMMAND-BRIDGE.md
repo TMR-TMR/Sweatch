@@ -46,6 +46,7 @@ Large NSP/XCI/NRO game files must not be copied through this helper staging API.
 - Linux command timeout: 1–3600 seconds.
 - Maximum 128 argv entries and 64 KiB combined argument bytes.
 - Maximum 64 extra environment variables; variable names are validated.
+- Optional stdin is forwarded to the Linux process and capped at 1 MiB; larger payloads use the shared file exchange.
 - stdout and stderr are each capped at 1 MiB while streams continue to drain.
 - Commands are invoked as argv; a shell is available only if a caller explicitly invokes a shell executable.
 - The Android app process owns and launches PRoot. Linux helper commands do not own Android UI or lifecycle.
