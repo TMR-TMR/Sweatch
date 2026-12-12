@@ -6,7 +6,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Small persistent diagnostic journal. Keeps the most recent 512 KiB. */
+/** Persistent event journal. Keeps the most recent 2 MiB with line-safe rotation. */
 internal object SweatchLog {
     private const val MAX_BYTES = 2 * 1024 * 1024L
     private const val KEEP_BYTES = 1536 * 1024L
