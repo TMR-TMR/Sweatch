@@ -43,7 +43,28 @@ class MainActivity : Activity() {
     private var selectedTheme = "Liquid Glass"
     private val games = mutableListOf<GameEntry>()
     private val linuxRuntime by lazy { LinuxRuntimeManager(this) }
-    private val hybridBridge by lazy { HybridCommandBridge(this) }
+    private val hybridBridge by lazy {
+        HybridCommandBridge(this).apply {
+            registerAndroidHandler("android.vulkan.probe") { args ->
+                if (args.isNotEmpty()) HybridCommandBridge.Result(
+                    HybridCommandBridge.Domain.ANDROID, 2, "", "android.vulkan.probe не принимает аргументы"
+                ) else runCatching {
+                    HybridCommandBridge.Result(HybridCommandBridge.Domain.ANDROID, 0, nativeProbeVulkan(), "")
+                }.getOrElse { error ->
+                    HybridCommandBridge.Result(HybridCommandBridge.Domain.ANDROID, 1, "", error.message ?: "Vulkan probe failed")
+                }
+            }
+            registerAndroidHandler("android.vulkan.diagnostics") { args ->
+                if (args.isNotEmpty()) HybridCommandBridge.Result(
+                    HybridCommandBridge.Domain.ANDROID, 2, "", "android.vulkan.diagnostics не принимает аргументы"
+                ) else runCatching {
+                    HybridCommandBridge.Result(HybridCommandBridge.Domain.ANDROID, 0, nativeRunVulkanDiagnostics(), "")
+                }.getOrElse { error ->
+                    HybridCommandBridge.Result(HybridCommandBridge.Domain.ANDROID, 1, "", error.message ?: "Vulkan diagnostics failed")
+                }
+            }
+        }
+    }
     private var installProgressCard: LinearLayout? = null
     private var progressTitleView: TextView? = null
     private var progressDetailView: TextView? = null
@@ -679,6 +700,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Проверка маршрутизации команд…", Toast.LENGTH_SHORT).show()
             Thread {
                 val androidResult = hybridBridge.execute(HybridCommandBridge.Request("android.device.info"))
+                val androidGpu = hybridBridge.execute(HybridCommandBridge.Request("android.vulkan.probe"))
                 val linuxResult = runCatching {
                     hybridBridge.execute(HybridCommandBridge.Request("linux.uname", listOf("-m"), timeoutSeconds = 12))
                 }.getOrElse { error ->
@@ -690,6 +712,10 @@ class MainActivity : Activity() {
                     append("\n")
                     append(androidResult.stdout)
                     if (androidResult.stderr.isNotBlank()) append(androidResult.stderr).append("\n")
+                    append("\nANDROID VULKAN ROUTE · ")
+                    append(if (androidGpu.succeeded) "OK" else "ERROR")
+                    append("\n").append(androidGpu.stdout)
+                    if (androidGpu.stderr.isNotBlank()) append(androidGpu.stderr)
                     append("\nLINUX ROUTE · ")
                     append(if (linuxResult.succeeded && linuxResult.stdout.trim() == "aarch64") "OK" else "ERROR")
                     append("\nexit=").append(linuxResult.exitCode)
