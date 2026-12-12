@@ -122,6 +122,8 @@ internal class LinuxRuntimeManager(context: Context) {
         val status = inspect()
         check(status.canLaunch) { "Linux Runtime не готов: ${status.details}" }
         require(argv.isNotEmpty() && argv.size <= 128) { "Команда должна содержать от 1 до 128 аргументов" }
+        val startedAt = System.nanoTime()
+        SweatchLog.write(appContext, "PRoot process start: ${argv.first()}; argc=${argv.size}; cwd=$workingDirectory")
         require(workingDirectory.startsWith("/") && !workingDirectory.split('/').contains("..")) {
             "Рабочий каталог должен быть абсолютным Linux-путём без .."
         }
@@ -202,6 +204,8 @@ internal class LinuxRuntimeManager(context: Context) {
             outThread.join(1000)
             errThread.join(1000)
             inputThread.join(500)
+            val elapsed = (System.nanoTime() - startedAt) / 1_000_000L
+            SweatchLog.write(appContext, "PRoot timeout: ${argv.first()}; elapsed=${elapsed}ms")
             return CommandResult(
                 124,
                 stdout.toString(Charsets.UTF_8.name()),
@@ -211,8 +215,11 @@ internal class LinuxRuntimeManager(context: Context) {
         inputThread.join(1000)
         outThread.join(1000)
         errThread.join(1000)
+        val exitCode = process.exitValue()
+        val elapsed = (System.nanoTime() - startedAt) / 1_000_000L
+        SweatchLog.write(appContext, "PRoot process finish: ${argv.first()}; exit=$exitCode; elapsed=${elapsed}ms")
         return CommandResult(
-            process.exitValue(),
+            exitCode,
             stdout.toString(Charsets.UTF_8.name()),
             stderr.toString(Charsets.UTF_8.name())
         )
