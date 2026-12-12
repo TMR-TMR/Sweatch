@@ -157,7 +157,7 @@ internal class LinuxRuntimeManager(context: Context) {
         if (File("/sys").isDirectory) command += listOf("-b", "/sys:/sys")
         command += listOf("/usr/bin/env", "-i", "HOME=/root",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/bin",
-            "LANG=C.UTF-8")
+            "LANG=C.UTF-8", "TMPDIR=/tmp", "USER=root", "SHELL=/bin/sh")
         extraEnvironment.forEach { (key, value) -> command += key + "=" + value }
         command += argv
 
