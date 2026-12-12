@@ -16,7 +16,8 @@ internal class HybridCommandBridge(context: Context) {
         val args: List<String> = emptyList(),
         val workingDirectory: String = "/",
         val environment: Map<String, String> = emptyMap(),
-        val timeoutSeconds: Long = 60
+        val timeoutSeconds: Long = 60,
+        val stdin: ByteArray? = null
     )
 
     data class Result(val domain: Domain, val exitCode: Int, val stdout: String, val stderr: String) {
@@ -52,7 +53,8 @@ internal class HybridCommandBridge(context: Context) {
                 listOf(executable) + request.args,
                 request.workingDirectory,
                 request.environment,
-                request.timeoutSeconds
+                request.timeoutSeconds,
+                request.stdin
             )
             Result(Domain.LINUX, result.exitCode, result.stdout, result.stderr)
         }
