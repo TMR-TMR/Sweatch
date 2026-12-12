@@ -97,6 +97,7 @@ class MainActivity : Activity() {
             return
         }
         runCatching {
+            syncNexiumSettings()
             startActivity(Intent(this, android.app.NativeActivity::class.java))
         }.onFailure { error ->
             statusDialog("Не удалось открыть NeXium: ${error.message ?: "неизвестная ошибка"}")
@@ -133,6 +134,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Native core не загрузился", Toast.LENGTH_LONG).show()
         }
         selectedTheme = prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass"
+        syncNexiumSettings()
         configureWindow()
         SweatchLog.write(this, "MainActivity: onCreate")
         val filter = IntentFilter(RootfsInstallService.ACTION_PROGRESS)
@@ -243,6 +245,7 @@ class MainActivity : Activity() {
             "profile" -> profileScreen()
             "settings" -> settingsScreen()
             "logs" -> logsScreen()
+            "emulation-settings" -> emulationSettingsScreen()
             "gpu" -> gpuScreen()
             "gpu-diagnostics" -> gpuDiagnosticsScreen()
             "linux-runtime" -> linuxRuntimeScreen()
@@ -473,6 +476,10 @@ class MainActivity : Activity() {
             showScreen("setup")
         })
         p.addView(spacer(14))
+        p.addView(selectionCard("Эмуляция Nintendo Switch", "Параметры движка NeXium. Настройки сохраняются в общей конфигурации Sweatch и применяются при следующем запуске движка.", "Настроить эмуляцию  →") {
+            showScreen("emulation-settings")
+        })
+        p.addView(spacer(14))
         p.addView(selectionCard("Журнал приложения", "События запуска, установка Linux, ошибки и диагностическая информация.", "Открыть журнал  →") {
             showScreen("logs")
         })
@@ -480,6 +487,97 @@ class MainActivity : Activity() {
         p.addView(button("Назад к библиотеке", false) { showScreen("library") })
         scroll.addView(p)
         mount(scroll)
+    }
+
+
+    private fun nexiumBool(key: String, default: Boolean = true): Boolean =
+        prefs.getBoolean("nexium_$key", default)
+
+    private fun setNexiumBool(key: String, value: Boolean) {
+        prefs.edit().putBoolean("nexium_$key", value).apply()
+        syncNexiumSettings()
+    }
+
+    // NeXium's AndroidActivity reads config/android-settings.json from
+    // AndroidApp.external_data_path() (or internal_data_path() as fallback).
+    // Keep the configuration owned by Sweatch and export it before engine startup.
+    private fun syncNexiumSettings() {
+        runCatching {
+            val rootDir = getExternalFilesDir(null) ?: filesDir
+            val configDir = java.io.File(rootDir, "config")
+            if (!configDir.exists() && !configDir.mkdirs()) {
+                throw IllegalStateException("Не удалось создать каталог конфигурации NeXium")
+            }
+            val json = org.json.JSONObject().apply {
+                put("rom_folders", org.json.JSONArray())
+                put("touch_overlay", nexiumBool("touch_overlay", true))
+                put("docked", nexiumBool("docked", false))
+                put("audio_volume", prefs.getFloat("nexium_audio_volume", 1.0f).coerceIn(0f, 1f).toDouble())
+                put("multicore", nexiumBool("multicore", true))
+                put("show_hud", nexiumBool("show_hud", true))
+                put("async_shaders", nexiumBool("async_shaders", true))
+                put("async_render", nexiumBool("async_render", true))
+                put("fastmem", nexiumBool("fastmem", true))
+                put("nce", nexiumBool("nce", true))
+            }
+            java.io.File(configDir, "android-settings.json").writeText(json.toString(2))
+            SweatchLog.write(this, "NeXium settings synchronized")
+        }.onFailure {
+            SweatchLog.write(this, "NeXium settings sync failed: ${it.message}")
+        }
+    }
+
+    private fun emulationSettingsScreen() {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val p = page("Эмуляция", "Параметры NeXium управляются из Sweatch. Изменения применяются при следующем старте движка.")
+        p.addView(spacer(18))
+        p.addView(label("ПРОИЗВОДИТЕЛЬНОСТЬ"))
+        p.addView(spacer(8))
+        p.addView(nexiumToggleCard("NCE CPU backend", "Нативный execution backend. Требует Fastmem; при отключении используется Dynarmic.", "nce", true))
+        p.addView(spacer(10))
+        p.addView(nexiumToggleCard("Fastmem", "Ускоренный доступ к памяти гостевой системы.", "fastmem", true))
+        p.addView(spacer(10))
+        p.addView(nexiumToggleCard("Multicore", "Многопоточная эмуляция CPU.", "multicore", true))
+        p.addView(spacer(10))
+        p.addView(nexiumToggleCard("Асинхронные шейдеры", "Компиляция шейдеров в фоне; возможны временные подтормаживания при первом показе эффектов.", "async_shaders", true))
+        p.addView(spacer(10))
+        p.addView(nexiumToggleCard("Асинхронный рендеринг", "Разрешить асинхронную обработку графических задач.", "async_render", true))
+        p.addView(spacer(18))
+        p.addView(label("УПРАВЛЕНИЕ И ИЗОБРАЖЕНИЕ"))
+        p.addView(spacer(8))
+        p.addView(nexiumToggleCard("Экранные кнопки", "Показывать сенсорный геймпад поверх игры.", "touch_overlay", true))
+        p.addView(spacer(10))
+        p.addView(nexiumToggleCard("HUD производительности", "Показывать FPS и время композиции кадра.", "show_hud", true))
+        p.addView(spacer(10))
+        p.addView(nexiumToggleCard("Режим Docked", "Эмулировать подключённую док-станцию вместо Handheld.", "docked", false))
+        p.addView(spacer(18))
+        p.addView(text("Эти параметры уже передаются в конфигурацию нативного Android-движка. Сейчас они применяются при старте NeXium; переключение активной сессии без перезапуска добавим через Engine Session API.", 12f, 0xFFB9C8DC.toInt()))
+        p.addView(spacer(18))
+        p.addView(button("Назад к настройкам", false) { showScreen("settings") })
+        scroll.addView(p)
+        mount(scroll)
+    }
+
+    private fun nexiumToggleCard(title: String, description: String, key: String, default: Boolean): View {
+        val enabled = nexiumBool(key, default)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = glass(0x25FFFFFF, 0x55FFFFFF, 20)
+        }
+        box.addView(text(title, 15f, Color.WHITE, true))
+        box.addView(spacer(5))
+        box.addView(text(description, 12f, 0xFFB9C8DC.toInt()))
+        box.addView(spacer(10))
+        box.addView(button(if (enabled) "Включено  ✓" else "Выключено", enabled) {
+            setNexiumBool(key, !nexiumBool(key, default))
+            showScreen("emulation-settings", false)
+        })
+        return box
     }
 
     private fun logsScreen() {
