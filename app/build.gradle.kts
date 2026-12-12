@@ -12,8 +12,8 @@ android {
         applicationId = "app.sweatch.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.9.0"
+        versionCode = 23
+        versionName = "0.9.1"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { cppFlags += "-std=c++20" } }
     }
