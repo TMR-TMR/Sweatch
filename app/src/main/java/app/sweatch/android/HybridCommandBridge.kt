@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /** Android/ARM64-Linux command boundary. Commands cross as argv, not shell text. */
 internal class HybridCommandBridge(context: Context) {
@@ -27,10 +28,17 @@ internal class HybridCommandBridge(context: Context) {
     private val bridgeRoot = File(app.filesDir, "bridge")
     private val inputDir = File(bridgeRoot, "input")
     private val outputDir = File(bridgeRoot, "output")
+    private val androidHandlers = ConcurrentHashMap<String, (List<String>) -> Result>()
 
     init {
         check(inputDir.mkdirs() || inputDir.isDirectory)
         check(outputDir.mkdirs() || outputDir.isDirectory)
+    }
+
+    fun registerAndroidHandler(command: String, handler: (List<String>) -> Result) {
+        require(command.startsWith("android.") && command != "android.device.info" &&
+            command != "android.storage.info") { "Недопустимое имя Android handler" }
+        androidHandlers[command] = handler
     }
 
     /** android.* routes to Android; linux.* routes to the ARM64 rootfs. Bare commands default to Linux. */
@@ -67,7 +75,8 @@ internal class HybridCommandBridge(context: Context) {
                 ""
             )
         }
-        else -> Result(Domain.ANDROID, 127, "", "Неизвестная Android-команда: " + request.command)
+        else -> androidHandlers[request.command]?.invoke(request.args)
+            ?: Result(Domain.ANDROID, 127, "", "Неизвестная Android-команда: " + request.command)
     }
 
     /** Bounded SAF-to-Linux staging for helper inputs, never for multi-gigabyte game images. */
