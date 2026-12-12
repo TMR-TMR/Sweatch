@@ -28,6 +28,19 @@ The following options are exposed in Sweatch:
 
 This is a first settings-ownership milestone. The upstream NativeActivity still has its own UI and currently reads settings only at engine startup. The old launch path is deliberately retained until the in-process surface path is proven.
 
+## SAF descriptor path now implemented
+
+When a user launches a game from the Sweatch library:
+- Kotlin opens the selected SAF URI with `ContentResolver.openFileDescriptor`.
+- Sweatch verifies that the provider returned a regular, seekable file descriptor.
+- A temporary ROM entry is created as a symlink to `/proc/<pid>/fd/<n>` inside the NeXium data root.
+- The active `ParcelFileDescriptor` remains open while NeXium's NativeActivity runs. Since both Activities use the same app process, NeXium's existing path-based scanner and loader can open the descriptor-backed symlink directly.
+- On return to Sweatch, the descriptor and temporary symlink are released and the NeXium ROM folder list is reset.
+
+The Linux helper bridge also exposes `executeDocument(request, uri, guestPath)`, which bind-mounts a seekable SAF descriptor into PRoot at `/sweatch/input/<name>` for the duration of a command. Neither route copies multi-gigabyte game images. Providers that return pipes or non-seekable descriptors are rejected with an explicit error; no implicit large-file copy is attempted.
+
+This is a filesystem descriptor adapter, not yet a loader-native owned-FD abstraction. It does not embed NeXium's UI or transfer an Android Surface into the engine. Device validation is still required, especially for SAF providers that expose virtual documents rather than regular seekable files.
+
 ## Target architecture
 
 Sweatch is the only frontend and lifecycle owner.
@@ -81,7 +94,7 @@ Avoid copying multi-gigabyte NSP files by default. Add a content-provider bridge
 2. **Config contract:** replace ad-hoc JSON with a versioned Rust/Kotlin config schema; validate ranges and unsupported options.
 3. **Host surface:** introduce SurfaceView + JNI ANativeWindow handoff; prove Vulkan surface creation and teardown across rotation/background/foreground.
 4. **Engine/UI split:** extract engine session from upstream `android_main`; remove upstream library/settings/browser drawing from the production launch path.
-5. **SAF file bridge:** launch an NRO homebrew from a document URI without broad storage permission; then NSP/XCI through the same file abstraction.
+5. **SAF file bridge (implemented, device test pending):** launch a document-backed NRO/NSP/XCI through a retained seekable SAF descriptor; verify providers, random reads and clean descriptor release.
 6. **Host input/audio:** connect Android controllers/touch/audio and test pause/resume/clean shutdown.
 7. **Linux helpers:** add only measured, optional Linux workflows; compare correctness/performance with Android-native operations.
 8. **Homebrew gate:** launch a known-good, legally user-supplied NRO and confirm rendering, input, audio and exit before testing user-owned NSP content.
