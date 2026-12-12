@@ -66,7 +66,11 @@ KeyFileParseResult parse_key_file(std::string_view input, KeyFileKind kind,
             const auto separator = line.find('=');
             if (separator == std::string_view::npos) { clear_key_file(output); return {KeyFileError::MissingSeparator, line_number}; }
             const auto name = trim(line.substr(0, separator));
-            const auto hex = trim(line.substr(separator + 1U));
+            auto hex = trim(line.substr(separator + 1U));
+            // Accept the common 0x-prefixed export form as well as plain hex.
+            if (hex.size() >= 2U && hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) {
+                hex.remove_prefix(2U);
+            }
             if (name.empty() || !std::all_of(name.begin(), name.end(), name_char)) {
                 clear_key_file(output); return {KeyFileError::InvalidName, line_number};
             }
@@ -112,7 +116,7 @@ const char* to_string(KeyFileError error) noexcept {
     case KeyFileError::MissingSeparator: return "key entry is missing '='";
     case KeyFileError::InvalidName: return "key name contains invalid characters";
     case KeyFileError::InvalidHex: return "key value contains non-hexadecimal characters";
-    case KeyFileError::InvalidKeyLength: return "key value must contain 16 or 32 bytes";
+    case KeyFileError::InvalidKeyLength: return "key value must contain 32 or 64 hexadecimal digits (16 or 32 bytes; optional 0x prefix)";
     case KeyFileError::DuplicateName: return "duplicate key name";
     case KeyFileError::TooManyEntries: return "key file contains too many entries";
     case KeyFileError::AllocationFailure: return "not enough memory to parse key file";
